@@ -1,0 +1,29 @@
+# Changelog
+
+Changes that matter to users of `kasa-core`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+Before `1.0`, a new last number (`0.1.x`) is compatible with the version before it. A new middle number (`0.x.0`) marks
+a larger step and may change the API.
+
+## [0.1.1] - 2026-12-15
+
+A compatible update: code written for 0.1.0 works without changes, and the same transactions get the same hashes.
+
+### Added
+
+- `BalancePolicy.spendable(balance)` returns the most that can leave an account with that balance, or empty if there
+  is no limit.
+
+### Changed
+
+- `verifyChain` is about 14% faster on a ledger of 100,000 transactions.
+- The rules of the ledger are now separate from how it stores data, in preparation for PostgreSQL. This is internal:
+  behaviour and error types stay the same.
+
+## [0.1.0] - 2026-11-18
+
+The first release: an in-memory double-entry ledger with idempotency keys, reversals, refunds, holds, balance policies,
+account status, statements, trial balance and a SHA-256 audit chain.
+
+[0.1.1]: https://github.com/kaantpcc/kasa/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/kaantpcc/kasa/releases/tag/v0.1.0
