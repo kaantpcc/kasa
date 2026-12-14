@@ -15,6 +15,8 @@ final class PostingRules {
     }
 
     static void check(Posting posting) {
-        IN_ORDER.forEach(rule -> rule.check(posting));
+        for (PostingRule rule : IN_ORDER) {
+            rule.check(posting);
+        }
     }
 }
