@@ -13,6 +13,8 @@ import java.util.Objects;
 import java.util.Random;
 import java.util.StringJoiner;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 final class OperationGenerator {
 
     private static final int MAX_SALE_CENTS = 100_000;
@@ -23,8 +25,12 @@ final class OperationGenerator {
             Kind.SALE, Kind.SALE, Kind.SALE,
             Kind.PAYOUT, Kind.FEE, Kind.TRANSFER, Kind.REFUND, Kind.REVERSAL,
             Kind.PLACE_HOLD, Kind.PLACE_HOLD, Kind.CAPTURE_HOLD, Kind.RELEASE_HOLD,
+            Kind.HOLD_WHOLE_BALANCE, Kind.CLOSE, Kind.RESERVED_KEY,
             Kind.FREEZE, Kind.UNFREEZE, Kind.UNFREEZE,
             Kind.RETRY, Kind.ADVANCE_CLOCK);
+
+    private static final List<String> RESERVED_SUFFIXES = List.of(
+            IdempotencyKey.REVERSAL_SUFFIX, IdempotencyKey.CAPTURE_SUFFIX, IdempotencyKey.RELEASE_SUFFIX);
 
     private final Random random;
     private final AdjustableClock clock;
@@ -50,6 +56,9 @@ final class OperationGenerator {
             case PLACE_HOLD -> placeHold(key);
             case CAPTURE_HOLD -> captureHold(key);
             case RELEASE_HOLD -> releaseHold(key);
+            case HOLD_WHOLE_BALANCE -> holdWholeBalance(key);
+            case CLOSE -> close(key);
+            case RESERVED_KEY -> reservedKey(key);
             case FREEZE -> freeze(key);
             case UNFREEZE -> unfreeze(key);
             case RETRY -> retry(key);
@@ -59,14 +68,16 @@ final class OperationGenerator {
         return operation;
     }
 
+    List<Sale> sales() {
+        return List.copyOf(sales);
+    }
+
     private LedgerOperation sale(String key) {
         Account wallet = pick(Marketplace.WALLETS);
         Money amount = amountUpTo(wallet.currency(), MAX_SALE_CENTS);
-        sales.add(new Sale(key, wallet, amount));
-        return post("sale", Transaction.builder(key)
-                .debit(Marketplace.bankFor(wallet), amount)
-                .credit(wallet, amount)
-                .build());
+        Sale sale = new Sale(key, wallet, amount);
+        sales.add(sale);
+        return post("sale", sale.transaction());
     }
 
     private LedgerOperation payout(String key) {
@@ -104,11 +115,7 @@ final class OperationGenerator {
         }
         Sale sale = pick(sales);
         Money amount = amountUpTo(sale.amount().currency(), centsOf(sale.amount()) * 3 / 2);
-        return post("refund of " + sale.key(), Transaction.builder(key)
-                .refundOf(sale.key())
-                .debit(sale.wallet(), amount)
-                .credit(Marketplace.bankFor(sale.wallet()), amount)
-                .build());
+        return post("refund of " + sale.key(), sale.refund(key, amount));
     }
 
     private LedgerOperation reversal(String key) {
@@ -150,6 +157,36 @@ final class OperationGenerator {
         transactionKeys.add(hold.releaseKey());
         return new LedgerOperation("%s release hold %s".formatted(key, hold.key().value()),
                 ledger -> ledger.releaseHold(hold.key()));
+    }
+
+    private LedgerOperation holdWholeBalance(String key) {
+        HoldableAccount seller = pick(Marketplace.HOLDABLE_SELLERS);
+        IdempotencyKey holdKey = new IdempotencyKey(key);
+        transactionKeys.add(holdKey);
+        return new LedgerOperation("%s hold whole balance of %s".formatted(key, idOf(seller.available())), ledger -> {
+            Money balance = ledger.balance(seller.available());
+            if (balance.isPositive()) {
+                ledger.placeHold(new Hold(holdKey, seller, balance));
+            }
+        });
+    }
+
+    private LedgerOperation close(String key) {
+        Account wallet = pick(Marketplace.WALLETS);
+        return new LedgerOperation("%s close %s".formatted(key, idOf(wallet)), ledger -> ledger.close(wallet));
+    }
+
+    private LedgerOperation reservedKey(String key) {
+        if (transactionKeys.isEmpty()) {
+            return sale(key);
+        }
+        String reserved = pick(transactionKeys).value() + pick(RESERVED_SUFFIXES);
+        Account wallet = pick(Marketplace.WALLETS);
+        Transaction transaction = new Sale(reserved, wallet, amountUpTo(wallet.currency(), MAX_SALE_CENTS)).transaction();
+        return new LedgerOperation("%s post with reserved key %s".formatted(key, reserved),
+                ledger -> assertThatThrownBy(() -> ledger.post(transaction))
+                        .as("posting with reserved key %s", reserved)
+                        .isInstanceOf(IllegalArgumentException.class));
     }
 
     private LedgerOperation freeze(String key) {
@@ -211,9 +248,7 @@ final class OperationGenerator {
     private enum Kind {
         SALE, PAYOUT, FEE, TRANSFER, REFUND, REVERSAL,
         PLACE_HOLD, CAPTURE_HOLD, RELEASE_HOLD,
+        HOLD_WHOLE_BALANCE, CLOSE, RESERVED_KEY,
         FREEZE, UNFREEZE, RETRY, ADVANCE_CLOCK
-    }
-
-    private record Sale(String key, Account wallet, Money amount) {
     }
 }

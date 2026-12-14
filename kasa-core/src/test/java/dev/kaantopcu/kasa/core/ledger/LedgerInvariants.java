@@ -1,18 +1,14 @@
 package dev.kaantopcu.kasa.core.ledger;
 
 import dev.kaantopcu.kasa.core.account.Account;
+import dev.kaantopcu.kasa.core.account.AccountStatus;
 import dev.kaantopcu.kasa.core.account.BalancePolicy;
 import dev.kaantopcu.kasa.core.account.HoldableAccount;
 import dev.kaantopcu.kasa.core.money.Money;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,6 +29,7 @@ final class LedgerInvariants {
         checkQueriesAgree(afterLastRecord);
         checkRefundsStayWithinOriginals(afterLastRecord);
         checkHeldBalancesMatchActiveHolds();
+        checkClosedAccountsAreEmpty();
     }
 
     private void checkTrialBalance(Instant afterLastRecord) {
@@ -77,43 +74,23 @@ final class LedgerInvariants {
 
     private void checkRefundsStayWithinOriginals(Instant afterLastRecord) {
         for (Account account : Marketplace.ALL) {
-            List<StatementLine> lines = ledger.statement(account, start, afterLastRecord).lines();
-            Map<IdempotencyKey, Money> changes = changesBy(lines,
-                    line -> Optional.of(line.posted().transaction().idempotencyKey()));
-            Map<IdempotencyKey, List<IdempotencyKey>> refundsByOriginal = refundsByOriginal(lines);
-            Money zero = Money.zero(account.currency());
-            for (IdempotencyKey originalKey : refundsByOriginal.keySet()) {
-                Money original = changes.getOrDefault(originalKey, zero);
-                Money refunded = netRefunded(originalKey, refundsByOriginal, changes, zero);
-                assertThat(isBetweenZeroAnd(original.add(refunded), original))
+            RefundHistory refunds = new RefundHistory(account, ledger.statement(account, start, afterLastRecord).lines());
+            for (IdempotencyKey originalKey : refunds.refundedOriginals()) {
+                assertThat(isBetweenZeroAnd(refunds.leftOf(originalKey), refunds.originalChange(originalKey)))
                         .as("net refunds of %s on %s stay within the original", originalKey.value(), idOf(account))
                         .isTrue();
             }
         }
     }
 
-    private static Map<IdempotencyKey, List<IdempotencyKey>> refundsByOriginal(List<StatementLine> lines) {
-        Map<IdempotencyKey, List<IdempotencyKey>> refunds = new LinkedHashMap<>();
-        for (StatementLine line : lines) {
-            Transaction transaction = line.posted().transaction();
-            transaction.refundOf().ifPresent(originalKey -> {
-                List<IdempotencyKey> keys = refunds.computeIfAbsent(originalKey, key -> new ArrayList<>());
-                if (!keys.contains(transaction.idempotencyKey())) {
-                    keys.add(transaction.idempotencyKey());
-                }
-            });
+    private void checkClosedAccountsAreEmpty() {
+        for (Account account : Marketplace.ALL) {
+            if (ledger.status(account) == AccountStatus.CLOSED) {
+                assertThat(ledger.balance(account))
+                        .as("%s is closed and empty", idOf(account))
+                        .isEqualTo(Money.zero(account.currency()));
+            }
         }
-        return refunds;
-    }
-
-    private static Money netRefunded(IdempotencyKey originalKey, Map<IdempotencyKey, List<IdempotencyKey>> refundsByOriginal,
-                                     Map<IdempotencyKey, Money> changes, Money zero) {
-        Money total = zero;
-        for (IdempotencyKey refundKey : refundsByOriginal.getOrDefault(originalKey, List.of())) {
-            total = total.add(changes.getOrDefault(refundKey, zero))
-                    .add(netRefunded(refundKey, refundsByOriginal, changes, zero));
-        }
-        return total;
     }
 
     private void checkHeldBalancesMatchActiveHolds() {
@@ -134,15 +111,6 @@ final class LedgerInvariants {
             total = total.add(ledger.balance(account));
         }
         return total;
-    }
-
-    private static Map<IdempotencyKey, Money> changesBy(List<StatementLine> lines,
-                                                        Function<StatementLine, Optional<IdempotencyKey>> keyOf) {
-        Map<IdempotencyKey, Money> changes = new LinkedHashMap<>();
-        for (StatementLine line : lines) {
-            keyOf.apply(line).ifPresent(key -> changes.merge(key, line.entry().balanceChange(), Money::add));
-        }
-        return changes;
     }
 
     private static Money sumOf(Account account, List<Entry> entries) {
