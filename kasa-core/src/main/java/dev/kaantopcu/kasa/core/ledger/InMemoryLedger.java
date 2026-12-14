@@ -3,7 +3,6 @@ package dev.kaantopcu.kasa.core.ledger;
 import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.AccountId;
 import dev.kaantopcu.kasa.core.account.AccountStatus;
-import dev.kaantopcu.kasa.core.account.BalancePolicy;
 import dev.kaantopcu.kasa.core.account.HoldableAccount;
 import dev.kaantopcu.kasa.core.account.Side;
 import dev.kaantopcu.kasa.core.money.CurrencyMismatchException;
@@ -389,23 +388,13 @@ public final class InMemoryLedger implements Ledger {
     }
 
     private void requireWithinPolicy(Account account, Money balanceChange) {
-        switch (account.balancePolicy()) {
-            case BalancePolicy.Unlimited() -> {
-            }
-            case BalancePolicy.NonNegative() ->
-                    requireSpendable(account, balanceChange, Money.zero(account.currency()));
-            case BalancePolicy.Overdraft(Money limit) -> requireSpendable(account, balanceChange, limit);
-        }
-    }
-
-    private void requireSpendable(Account account, Money balanceChange, Money overdraftLimit) {
         if (!balanceChange.isNegative()) {
             return;
         }
-        Money spendable = calculateBalance(account).add(overdraftLimit);
         Money requested = balanceChange.negate();
-        if (spendable.isLessThan(requested)) {
-            throw new InsufficientFundsException(account.id(), spendable, requested);
+        Optional<Money> spendable = account.balancePolicy().spendable(calculateBalance(account));
+        if (spendable.isPresent() && spendable.get().isLessThan(requested)) {
+            throw new InsufficientFundsException(account.id(), spendable.get(), requested);
         }
     }
 

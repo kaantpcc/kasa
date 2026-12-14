@@ -3,6 +3,7 @@ package dev.kaantopcu.kasa.core.account;
 import dev.kaantopcu.kasa.core.money.Money;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * How far an account's balance may go below zero.
@@ -12,6 +13,16 @@ import java.util.Objects;
  * policy. There is no default policy; every account chooses one.
  */
 public sealed interface BalancePolicy {
+
+    /**
+     * Returns the most that can leave an account with the given balance without breaking this policy.
+     *
+     * @param balance the account's current balance
+     * @return the largest amount that can leave the account, or empty if there is no limit
+     * @throws dev.kaantopcu.kasa.core.money.CurrencyMismatchException if this policy has a limit in another
+     *                                                                 currency
+     */
+    Optional<Money> spendable(Money balance);
 
     /**
      * Returns a policy with no lower limit, typical for system accounts such as customer payments.
@@ -46,12 +57,24 @@ public sealed interface BalancePolicy {
      * The balance may go below zero without limit.
      */
     record Unlimited() implements BalancePolicy {
+
+        @Override
+        public Optional<Money> spendable(Money balance) {
+            Objects.requireNonNull(balance, "balance");
+            return Optional.empty();
+        }
     }
 
     /**
      * The balance may not go below zero.
      */
     record NonNegative() implements BalancePolicy {
+
+        @Override
+        public Optional<Money> spendable(Money balance) {
+            Objects.requireNonNull(balance, "balance");
+            return Optional.of(balance);
+        }
     }
 
     /**
@@ -70,6 +93,12 @@ public sealed interface BalancePolicy {
         public Overdraft {
             Objects.requireNonNull(limit, "limit");
             requirePositive(limit);
+        }
+
+        @Override
+        public Optional<Money> spendable(Money balance) {
+            Objects.requireNonNull(balance, "balance");
+            return Optional.of(balance.add(limit));
         }
 
         private static void requirePositive(Money limit) {
