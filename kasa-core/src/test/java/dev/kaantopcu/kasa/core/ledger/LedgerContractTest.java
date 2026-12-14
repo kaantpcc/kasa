@@ -672,6 +672,15 @@ abstract class LedgerContractTest {
     }
 
     @Test
+    void rejectsBalanceOfDifferentDefinitionOfOpenAccount() {
+        Account debitNormalWallet = account("seller:42:wallet", Side.DEBIT, nonNegative());
+
+        assertThatThrownBy(() -> ledger.balance(debitNormalWallet))
+                .isInstanceOf(AccountDefinitionConflictException.class)
+                .hasMessageContaining("seller:42:wallet");
+    }
+
+    @Test
     void rejectsBalanceOfAccountThatIsNotOpen() {
         assertThatThrownBy(() -> ledger.balance(account("seler:42:wallet", Side.CREDIT, nonNegative())))
                 .isInstanceOf(AccountNotOpenException.class)
@@ -1085,6 +1094,20 @@ abstract class LedgerContractTest {
         fundSeller("300.00");
         ledger.placeHold(new Hold(HOLD_KEY, SELLER, lira("300.00")));
         ledger.captureHold(HOLD_KEY, BANK, lira("300.00"));
+
+        ledger.close(SELLER.available());
+
+        assertThat(ledger.status(SELLER.available())).isEqualTo(AccountStatus.CLOSED);
+    }
+
+    @Test
+    void closesAvailableAccountAfterAllItsHoldsAreSettled() {
+        fundSeller("300.00");
+        IdempotencyKey secondHoldKey = new IdempotencyKey("payout-2-hold");
+        ledger.placeHold(new Hold(HOLD_KEY, SELLER, lira("200.00")));
+        ledger.placeHold(new Hold(secondHoldKey, SELLER, lira("100.00")));
+        ledger.captureHold(HOLD_KEY, BANK, lira("200.00"));
+        ledger.captureHold(secondHoldKey, BANK, lira("100.00"));
 
         ledger.close(SELLER.available());
 
