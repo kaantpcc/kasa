@@ -12,8 +12,8 @@ tamper-evident hash chain.
 [![Java 21+](https://img.shields.io/badge/Java-21%2B-blue)](#installation)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-> **Status:** `0.1.0` is the first release. The ledger runs in memory; PostgreSQL storage is planned for
-> `0.2`. The API may still change before `1.0`.
+> **Status:** `0.1.1` is the latest release ([changelog](CHANGELOG.md)). The ledger runs in memory; PostgreSQL
+> storage is planned for `0.2`. The API may still change before `1.0`.
 
 ## Contents
 
@@ -77,14 +77,14 @@ Maven:
 <dependency>
     <groupId>dev.kaantopcu.kasa</groupId>
     <artifactId>kasa-core</artifactId>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
 </dependency>
 ```
 
 Gradle:
 
 ```kotlin
-implementation("dev.kaantopcu.kasa:kasa-core:0.1.0")
+implementation("dev.kaantopcu.kasa:kasa-core:0.1.1")
 ```
 
 ## Quickstart
@@ -154,6 +154,11 @@ BalancePolicy.overdraft(Money.of("500.00", "TRY"));     // down to -500.00
 ```
 
 A transaction that would break a policy is rejected with `InsufficientFundsException` and nothing is recorded.
+To find out beforehand how much can leave an account, ask its policy:
+
+```java
+wallet.balancePolicy().spendable(ledger.balance(wallet));   // Optional.empty() when there is no limit
+```
 
 ### Transactions and idempotency keys
 
@@ -372,11 +377,11 @@ Measured with [JMH](https://github.com/openjdk/jmh) on a ledger of **100,000 rec
 | `balance` | ~0.03 µs | nothing (constant) |
 | `balanceAsOf` | ~0.04 µs | log of the account's entries |
 | `post`, money in (sale) | ~2 µs | nothing (constant) |
-| `post`, money out (payout, policy check) | ~9 µs | nothing (constant) |
+| `post`, money out (payout, policy check) | ~2 µs | nothing (constant) |
 | `entries` of an account with 1,000 entries | ~5 µs | the account's entries |
 | `activeHolds` with 100,000 holds placed before | ~1 µs | the account's active holds |
 | `balanceUnder` among 100,000 accounts | ~1 µs | the accounts in the branch |
-| `verifyChain` | ~100 ms | all transactions (one SHA-256 each) |
+| `verifyChain` | ~90 ms | all transactions (one SHA-256 each) |
 
 Most of the cost of a post is the SHA-256 hash. Memory use is about 0.8 KB per recorded transaction with three
 entries, so a million transactions need roughly 750 MB of heap. The numbers come from a desktop machine

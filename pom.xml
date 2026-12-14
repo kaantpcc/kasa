@@ -7,7 +7,7 @@
 
     <groupId>dev.kaantopcu.kasa</groupId>
     <artifactId>kasa</artifactId>
-    <version>0.2.0-SNAPSHOT</version>
+    <version>0.1.1</version>
     <packaging>pom</packaging>
 
     <name>Kasa</name>
@@ -52,7 +52,7 @@
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <project.build.outputTimestamp>2026-11-18T00:00:00Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-15T00:00:00Z</project.build.outputTimestamp>
         <jacoco.version>0.8.16</jacoco.version>
         <jacoco.minimum.line>0.95</jacoco.minimum.line>
         <jacoco.minimum.branch>0.95</jacoco.minimum.branch>
