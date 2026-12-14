@@ -12,7 +12,7 @@ final class HashChain {
 
     private static final String ALGORITHM = "SHA-256";
     private static final String ABSENT = "";
-    private static final int TYPICAL_CONTENT_LENGTH = 512;
+    private static final int TYPICAL_CONTENT_LENGTH = 256;
 
     private HashChain() {
     }

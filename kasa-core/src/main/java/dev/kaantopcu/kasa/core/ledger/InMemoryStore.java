@@ -88,7 +88,7 @@ final class InMemoryStore implements ReadStore, WriteStore {
 
     @Override
     public Posting load(Transaction transaction) {
-        Map<AccountId, AccountState> states = new HashMap<>();
+        Map<AccountId, AccountState> states = HashMap.newHashMap(transaction.entries().size());
         for (Entry entry : transaction.entries()) {
             findAccount(entry.account().id()).ifPresent(opened -> states.put(opened.account().id(), opened));
         }
