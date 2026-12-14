@@ -91,6 +91,10 @@ final class AccountRegistry {
         return statusesById.get(account.id());
     }
 
+    Optional<Account> find(AccountId id) {
+        return Optional.ofNullable(accountsById.get(id));
+    }
+
     List<Account> opened() {
         return List.copyOf(accountsById.values());
     }
@@ -108,16 +112,6 @@ final class AccountRegistry {
             throw new AccountNotOpenException(account.id());
         }
         requireSameDefinition(account);
-    }
-
-    void requireMovementAllowed(Account account, Money balanceChange) {
-        AccountStatus status = statusesById.get(account.id());
-        if (!status.acceptsMovements()) {
-            throw new AccountClosedException(account.id());
-        }
-        if (balanceChange.isNegative() && !status.allowsOutgoingMoney()) {
-            throw new AccountFrozenException(account.id());
-        }
     }
 
     private void changeStatus(Account account, AccountStatus target) {

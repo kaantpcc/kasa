@@ -11,10 +11,8 @@ import dev.kaantopcu.kasa.core.money.Money;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -196,15 +194,28 @@ public final class InMemoryLedger implements Ledger {
     private void record(Transaction transaction) {
         Optional<PostedTransaction> existing = journal.postedWith(transaction.idempotencyKey());
         if (existing.isPresent()) {
-            requireSameTransaction(existing.get().transaction(), transaction);
+            existing.get().requireRepeatedBy(transaction);
             return;
         }
-        requireOpenedAccounts(transaction);
-        Map<Account, Money> changes = balanceChanges(transaction);
-        transaction.refundOf().ifPresent(originalKey -> requireWithinRefundable(originalKey, changes));
-        changes.forEach(accounts::requireMovementAllowed);
-        changes.forEach(this::requireWithinPolicy);
+        PostingRules.check(load(transaction));
         journal.append(stamp(transaction));
+    }
+
+    private Posting load(Transaction transaction) {
+        Map<AccountId, AccountState> states = new HashMap<>();
+        for (Entry entry : transaction.entries()) {
+            accounts.find(entry.account().id()).ifPresent(opened -> states.put(opened.id(), stateOf(opened)));
+        }
+        return new Posting(transaction, states, transaction.refundOf().flatMap(this::refundLimitsOf));
+    }
+
+    private AccountState stateOf(Account opened) {
+        return new AccountState(opened, accounts.statusOf(opened), journal.balanceOf(opened));
+    }
+
+    private Optional<RefundLimits> refundLimitsOf(IdempotencyKey originalKey) {
+        return journal.postedWith(originalKey)
+                .map(original -> new RefundLimits(original.transaction(), journal.refundChainOf(originalKey)));
     }
 
     private void recordOutsideHolds(Transaction transaction) {
@@ -272,32 +283,6 @@ public final class InMemoryLedger implements Ledger {
     private List<Hold> activeHoldsOn(HoldableAccount account) {
         accounts.requireOpened(account.available());
         return holds.activeOn(account);
-    }
-
-    private void requireWithinRefundable(IdempotencyKey originalKey, Map<Account, Money> changes) {
-        RefundLimits limits = refundLimitsOf(originalKey);
-        changes.forEach(limits::requireRefundable);
-    }
-
-    private RefundLimits refundLimitsOf(IdempotencyKey originalKey) {
-        PostedTransaction original = journal.postedWith(originalKey)
-                .orElseThrow(() -> new TransactionNotFoundException(originalKey));
-        return new RefundLimits(balanceChanges(original.transaction()), netRefundedChanges(originalKey));
-    }
-
-    // A refund can itself be reversed or refunded; those later transactions give money back to the original,
-    // so every transaction in the refund chain counts towards what has been refunded so far.
-    private Map<Account, Money> netRefundedChanges(IdempotencyKey originalKey) {
-        Map<Account, Money> refundedChanges = new LinkedHashMap<>();
-        Deque<IdempotencyKey> pending = new ArrayDeque<>(List.of(originalKey));
-        while (!pending.isEmpty()) {
-            for (PostedTransaction refund : journal.refundsOf(pending.pop())) {
-                balanceChanges(refund.transaction())
-                        .forEach((account, change) -> refundedChanges.merge(account, change, Money::add));
-                pending.push(refund.transaction().idempotencyKey());
-            }
-        }
-        return refundedChanges;
     }
 
     private PostedTransaction stamp(Transaction transaction) {
@@ -381,23 +366,6 @@ public final class InMemoryLedger implements Ledger {
         return total;
     }
 
-    private void requireOpenedAccounts(Transaction transaction) {
-        for (Entry entry : transaction.entries()) {
-            accounts.requireOpened(entry.account());
-        }
-    }
-
-    private void requireWithinPolicy(Account account, Money balanceChange) {
-        if (!balanceChange.isNegative()) {
-            return;
-        }
-        Money requested = balanceChange.negate();
-        Optional<Money> spendable = account.balancePolicy().spendable(calculateBalance(account));
-        if (spendable.isPresent() && spendable.get().isLessThan(requested)) {
-            throw new InsufficientFundsException(account.id(), spendable.get(), requested);
-        }
-    }
-
     private static void requireSummable(AccountId branch, List<Account> branchAccounts) {
         Account first = branchAccounts.getFirst();
         for (Account account : branchAccounts) {
@@ -407,20 +375,6 @@ public final class InMemoryLedger implements Ledger {
             if (account.normalBalance() != first.normalBalance()) {
                 throw new MixedNormalBalanceException(branch);
             }
-        }
-    }
-
-    private static Map<Account, Money> balanceChanges(Transaction transaction) {
-        Map<Account, Money> changes = new LinkedHashMap<>();
-        for (Entry entry : transaction.entries()) {
-            changes.merge(entry.account(), entry.balanceChange(), Money::add);
-        }
-        return changes;
-    }
-
-    private static void requireSameTransaction(Transaction existing, Transaction incoming) {
-        if (!existing.equals(incoming)) {
-            throw new IdempotencyKeyConflictException(incoming.idempotencyKey());
         }
     }
 

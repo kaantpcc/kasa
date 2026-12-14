@@ -15,6 +15,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 class TransactionTest {
 
@@ -211,6 +212,20 @@ class TransactionTest {
         assertThatThrownBy(() -> new Transaction(ORDER_KEY, entries, Optional.empty(), Optional.empty(), null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("refundOf");
+    }
+
+    @Test
+    void netsBalanceChangesPerAccountInEntryOrder() {
+        Transaction transaction = new Transaction(ORDER_KEY, List.of(
+                credit(SELLER_WALLET, "900.00"),
+                debit(CUSTOMER_PAYMENTS, "900.00"),
+                debit(SELLER_WALLET, "50.00"),
+                credit(COMMISSION, "50.00")));
+
+        assertThat(transaction.balanceChanges()).containsExactly(
+                entry(SELLER_WALLET, Money.of("850.00", TRY)),
+                entry(CUSTOMER_PAYMENTS, Money.of("900.00", TRY)),
+                entry(COMMISSION, Money.of("50.00", TRY)));
     }
 
     private static Transaction smallSale() {

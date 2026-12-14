@@ -6,8 +6,10 @@ import dev.kaantopcu.kasa.core.money.Money;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Currency;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -115,6 +117,15 @@ public record Transaction(IdempotencyKey idempotencyKey,
             case DEBIT -> entry.amount();
             case CREDIT -> entry.amount().negate();
         };
+    }
+
+    // Keeps the order of the entries, so that the first account to break a rule is always the one reported.
+    Map<Account, Money> balanceChanges() {
+        Map<Account, Money> changes = new LinkedHashMap<>();
+        for (Entry entry : entries) {
+            changes.merge(entry.account(), entry.balanceChange(), Money::add);
+        }
+        return Collections.unmodifiableMap(changes);
     }
 
     Transaction reversedOn(LocalDate valueDate) {

@@ -4,7 +4,9 @@ import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.money.Money;
 
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,8 +37,17 @@ final class Journal {
         return Optional.ofNullable(postedByKey.get(key));
     }
 
-    List<PostedTransaction> refundsOf(IdempotencyKey originalKey) {
-        return List.copyOf(refundsByOriginal.getOrDefault(originalKey, List.of()));
+    // Includes refunds and reversals of those refunds, at any depth.
+    List<Transaction> refundChainOf(IdempotencyKey originalKey) {
+        List<Transaction> chain = new ArrayList<>();
+        Deque<IdempotencyKey> pending = new ArrayDeque<>(List.of(originalKey));
+        while (!pending.isEmpty()) {
+            for (PostedTransaction refund : refundsByOriginal.getOrDefault(pending.pop(), List.of())) {
+                chain.add(refund.transaction());
+                pending.push(refund.transaction().idempotencyKey());
+            }
+        }
+        return List.copyOf(chain);
     }
 
     Optional<Instant> latestRecordedAt() {
