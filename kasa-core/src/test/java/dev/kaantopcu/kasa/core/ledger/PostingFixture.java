@@ -1,0 +1,68 @@
+package dev.kaantopcu.kasa.core.ledger;
+
+import dev.kaantopcu.kasa.core.account.Account;
+import dev.kaantopcu.kasa.core.account.AccountId;
+import dev.kaantopcu.kasa.core.account.AccountStatus;
+import dev.kaantopcu.kasa.core.account.BalancePolicy;
+import dev.kaantopcu.kasa.core.account.Side;
+import dev.kaantopcu.kasa.core.money.Money;
+
+import java.util.Currency;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+final class PostingFixture {
+
+    static final Account CUSTOMER_PAYMENTS = account("customer-payments", Side.DEBIT, BalancePolicy.unlimited());
+    static final Account SELLER_WALLET = account("seller:42:wallet", Side.CREDIT, BalancePolicy.nonNegative());
+
+    private PostingFixture() {
+    }
+
+    static Posting posting(Transaction transaction, AccountState... states) {
+        return new Posting(transaction, byId(states), Optional.empty());
+    }
+
+    static Posting refundPosting(Transaction refund, Transaction original, List<Transaction> refundChain,
+                                 AccountState... states) {
+        return new Posting(refund, byId(states), Optional.of(new RefundLimits(original, refundChain)));
+    }
+
+    static AccountState open(Account account, String balance) {
+        return state(account, AccountStatus.OPEN, balance);
+    }
+
+    static AccountState state(Account account, AccountStatus status, String balance) {
+        return new AccountState(account, status, lira(balance));
+    }
+
+    static Transaction.Builder moneyIn(String key, String amount) {
+        return Transaction.builder(key)
+                .debit(CUSTOMER_PAYMENTS, lira(amount))
+                .credit(SELLER_WALLET, lira(amount));
+    }
+
+    static Transaction.Builder moneyOut(String key, String amount) {
+        return Transaction.builder(key)
+                .debit(SELLER_WALLET, lira(amount))
+                .credit(CUSTOMER_PAYMENTS, lira(amount));
+    }
+
+    static Account account(String id, Side normalBalance, BalancePolicy balancePolicy) {
+        return new Account(new AccountId(id), Currency.getInstance("TRY"), normalBalance, balancePolicy);
+    }
+
+    static Money lira(String amount) {
+        return Money.of(amount, Currency.getInstance("TRY"));
+    }
+
+    private static Map<AccountId, AccountState> byId(AccountState... states) {
+        Map<AccountId, AccountState> statesById = new HashMap<>();
+        for (AccountState state : states) {
+            statesById.put(state.account().id(), state);
+        }
+        return statesById;
+    }
+}

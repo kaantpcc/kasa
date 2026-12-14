@@ -39,4 +39,10 @@ public record PostedTransaction(Transaction transaction,
         Objects.requireNonNull(previousHash, "previousHash");
         Objects.requireNonNull(hash, "hash");
     }
+
+    void requireRepeatedBy(Transaction incoming) {
+        if (!transaction.equals(incoming)) {
+            throw new IdempotencyKeyConflictException(incoming.idempotencyKey());
+        }
+    }
 }

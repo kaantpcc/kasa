@@ -3,6 +3,8 @@ package dev.kaantopcu.kasa.core.ledger;
 import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.money.Money;
 
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 final class RefundLimits {
@@ -10,9 +12,11 @@ final class RefundLimits {
     private final Map<Account, Money> originalChanges;
     private final Map<Account, Money> refundedChanges;
 
-    RefundLimits(Map<Account, Money> originalChanges, Map<Account, Money> refundedChanges) {
-        this.originalChanges = Map.copyOf(originalChanges);
-        this.refundedChanges = Map.copyOf(refundedChanges);
+    // A refund can itself be reversed or refunded; those later transactions give money back to the original,
+    // so every transaction in the refund chain counts towards what has been refunded so far.
+    RefundLimits(Transaction original, List<Transaction> refundChain) {
+        this.originalChanges = original.balanceChanges();
+        this.refundedChanges = netChangesOf(refundChain);
     }
 
     void requireRefundable(Account account, Money change) {
@@ -24,6 +28,14 @@ final class RefundLimits {
         if (requested.isNegative() || requested.isGreaterThan(refundable)) {
             throw new RefundExceedsOriginalException(account.id(), refundable, requested);
         }
+    }
+
+    private static Map<Account, Money> netChangesOf(List<Transaction> transactions) {
+        Map<Account, Money> netChanges = new HashMap<>();
+        for (Transaction transaction : transactions) {
+            transaction.balanceChanges().forEach((account, change) -> netChanges.merge(account, change, Money::add));
+        }
+        return netChanges;
     }
 
     private static Money inRefundDirection(Money amount, Money originalChange) {
