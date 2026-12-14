@@ -50,18 +50,12 @@ final class Journal {
         return List.copyOf(chain);
     }
 
-    Optional<Instant> latestRecordedAt() {
+    ChainTip tip() {
         if (postedInOrder.isEmpty()) {
-            return Optional.empty();
+            return ChainTip.EMPTY;
         }
-        return Optional.of(postedInOrder.getLast().recordedAt());
-    }
-
-    Hash latestHash() {
-        if (postedInOrder.isEmpty()) {
-            return Hash.GENESIS;
-        }
-        return postedInOrder.getLast().hash();
+        PostedTransaction latest = postedInOrder.getLast();
+        return new ChainTip(latest.hash(), latest.recordedAt());
     }
 
     List<PostedTransaction> postedInOrder() {

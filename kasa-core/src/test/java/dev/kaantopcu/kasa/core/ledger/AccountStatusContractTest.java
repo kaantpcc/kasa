@@ -131,6 +131,18 @@ abstract class AccountStatusContractTest {
     }
 
     @Test
+    void rejectsStatusChangeUsingDifferentDefinitionOfOpenAccount() {
+        Account walletWithoutLimit = account("seller:42:wallet", Side.CREDIT, unlimited());
+
+        assertThatThrownBy(() -> ledger.freeze(walletWithoutLimit))
+                .isInstanceOf(AccountDefinitionConflictException.class);
+        assertThatThrownBy(() -> ledger.close(walletWithoutLimit))
+                .isInstanceOf(AccountDefinitionConflictException.class);
+
+        assertThat(ledger.status(SELLER_WALLET)).isEqualTo(AccountStatus.OPEN);
+    }
+
+    @Test
     void rejectsStatusOfAccountThatIsNotOpened() {
         Account misspelledWallet = account("seler:42:wallet", Side.CREDIT, nonNegative());
 

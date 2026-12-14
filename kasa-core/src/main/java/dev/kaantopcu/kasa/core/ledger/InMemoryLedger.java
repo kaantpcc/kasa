@@ -10,15 +10,12 @@ import dev.kaantopcu.kasa.core.money.Money;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
-import java.util.function.Function;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -46,6 +43,7 @@ public final class InMemoryLedger implements Ledger {
     private final AccountRegistry accounts = new AccountRegistry();
     private final Journal journal = new Journal();
     private final HoldBook holds = new HoldBook();
+    private final WriteStore writeStore = new InMemoryWriteStore(accounts, journal, holds);
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
     private final Clock clock;
 
@@ -61,45 +59,45 @@ public final class InMemoryLedger implements Ledger {
     @Override
     public void open(Account account) {
         Objects.requireNonNull(account, "account");
-        write(() -> openAccount(account));
+        write(store -> new AccountFlow(store).open(account));
     }
 
     @Override
     public void openHoldable(HoldableAccount account) {
         Objects.requireNonNull(account, "account");
-        write(() -> openHoldableAccount(account));
+        write(store -> new AccountFlow(store).openHoldable(account));
     }
 
     @Override
     public void freeze(Account account) {
         Objects.requireNonNull(account, "account");
-        write(() -> changeStatus(account, AccountStatus.FROZEN));
+        write(store -> new AccountFlow(store).changeStatus(account, AccountStatus.FROZEN));
     }
 
     @Override
     public void unfreeze(Account account) {
         Objects.requireNonNull(account, "account");
-        write(() -> changeStatus(account, AccountStatus.OPEN));
+        write(store -> new AccountFlow(store).changeStatus(account, AccountStatus.OPEN));
     }
 
     @Override
     public void close(Account account) {
         Objects.requireNonNull(account, "account");
-        write(() -> closeAccount(account));
+        write(store -> new AccountFlow(store).close(account));
     }
 
     @Override
     public void post(Transaction transaction) {
         Objects.requireNonNull(transaction, "transaction");
         transaction.idempotencyKey().requireNotReserved();
-        write(() -> recordOutsideHolds(transaction));
+        write(store -> postingsIn(store).post(transaction));
     }
 
     @Override
     public void placeHold(Hold hold) {
         Objects.requireNonNull(hold, "hold");
         hold.key().requireNotReserved();
-        write(() -> recordHold(hold));
+        write(store -> holdsIn(store).place(hold));
     }
 
     @Override
@@ -107,20 +105,20 @@ public final class InMemoryLedger implements Ledger {
         Objects.requireNonNull(holdKey, "holdKey");
         Objects.requireNonNull(destination, "destination");
         Objects.requireNonNull(amount, "amount");
-        write(() -> recordCapture(holdKey, destination, amount));
+        write(store -> holdsIn(store).capture(holdKey, destination, amount));
     }
 
     @Override
     public void releaseHold(IdempotencyKey holdKey) {
         Objects.requireNonNull(holdKey, "holdKey");
-        write(() -> settleHold(holdKey, Hold::release));
+        write(store -> holdsIn(store).release(holdKey));
     }
 
     @Override
     public void reverse(IdempotencyKey key) {
         Objects.requireNonNull(key, "key");
         key.requireNotReversal();
-        write(() -> recordReversal(key));
+        write(store -> postingsIn(store).reverse(key));
     }
 
     @Override
@@ -191,118 +189,12 @@ public final class InMemoryLedger implements Ledger {
         return read(() -> HashChain.firstBrokenLink(journal.postedInOrder()));
     }
 
-    private void openAccount(Account account) {
-        requireOpenable(account);
-        accounts.open(account);
+    private PostingFlow postingsIn(WriteStore store) {
+        return new PostingFlow(store, clock);
     }
 
-    private void openHoldableAccount(HoldableAccount account) {
-        requireEmptyWhenFirstHeld(account.held());
-        requireOpenable(account.available());
-        requireOpenable(account.held());
-        accounts.open(account.available());
-        accounts.open(account.held());
-        accounts.markHeld(account.held().id());
-    }
-
-    private void requireOpenable(Account account) {
-        findState(account.id()).ifPresent(opened -> AccountRules.requireOpenableAgain(opened, account));
-    }
-
-    private void requireEmptyWhenFirstHeld(Account held) {
-        findState(held.id()).ifPresent(opened -> HoldRules.requireEmptyWhenFirstHeld(opened, held));
-    }
-
-    private void changeStatus(Account account, AccountStatus target) {
-        AccountState opened = openedStateOf(account);
-        if (opened.status() == target) {
-            return;
-        }
-        AccountRules.requireNotClosed(opened);
-        accounts.changeStatus(account.id(), target);
-    }
-
-    private void closeAccount(Account account) {
-        AccountState opened = openedStateOf(account);
-        if (opened.status() == AccountStatus.CLOSED) {
-            return;
-        }
-        AccountRules.requireClosable(opened, holds.activeCountFrom(account.id()));
-        accounts.changeStatus(account.id(), AccountStatus.CLOSED);
-    }
-
-    private void recordOutsideHolds(Transaction transaction) {
-        Posting posting = load(transaction);
-        HoldRules.requireOutsideHolds(posting);
-        record(posting);
-    }
-
-    private void recordReversal(IdempotencyKey key) {
-        PostedTransaction original = journal.postedWith(key)
-                .orElseThrow(() -> new TransactionNotFoundException(key));
-        recordOutsideHolds(original.transaction().reversedOn(original.valueDate()));
-    }
-
-    private void recordHold(Hold hold) {
-        requireEmptyWhenFirstHeld(hold.account().held());
-        record(load(hold.place()));
-        holds.remember(hold);
-        accounts.markHeld(hold.account().held().id());
-    }
-
-    private void recordCapture(IdempotencyKey holdKey, Account destination, Money amount) {
-        findState(destination.id()).ifPresent(HoldRules::requireNotHeld);
-        settleHold(holdKey, hold -> hold.capture(destination, amount));
-    }
-
-    private void settleHold(IdempotencyKey holdKey, Function<Hold, Transaction> settlement) {
-        HoldState state = holds.find(holdKey).orElseThrow(() -> new TransactionNotFoundException(holdKey));
-        Transaction settlementTransaction = settlement.apply(state.hold());
-        Optional<PostedTransaction> existing = journal.postedWith(settlementTransaction.idempotencyKey());
-        if (existing.isPresent() && existing.get().transaction().equals(settlementTransaction)) {
-            return;
-        }
-        HoldRules.requireUnsettled(state);
-        record(load(settlementTransaction));
-        holds.settle(state.hold());
-    }
-
-    private void record(Posting posting) {
-        Transaction transaction = posting.transaction();
-        Optional<PostedTransaction> existing = journal.postedWith(transaction.idempotencyKey());
-        if (existing.isPresent()) {
-            existing.get().requireRepeatedBy(transaction);
-            return;
-        }
-        PostingRules.check(posting);
-        journal.append(stamp(transaction));
-    }
-
-    private Posting load(Transaction transaction) {
-        Map<AccountId, AccountState> states = new HashMap<>();
-        for (Entry entry : transaction.entries()) {
-            findState(entry.account().id()).ifPresent(opened -> states.put(opened.account().id(), opened));
-        }
-        return new Posting(transaction, states, transaction.refundOf().flatMap(this::refundLimitsOf));
-    }
-
-    private Optional<RefundLimits> refundLimitsOf(IdempotencyKey originalKey) {
-        return journal.postedWith(originalKey)
-                .map(original -> new RefundLimits(original.transaction(), journal.refundChainOf(originalKey)));
-    }
-
-    private Optional<AccountState> findState(AccountId id) {
-        return accounts.find(id).map(this::stateOf);
-    }
-
-    private AccountState openedStateOf(Account account) {
-        requireOpened(account);
-        return stateOf(account);
-    }
-
-    private AccountState stateOf(Account opened) {
-        AccountId id = opened.id();
-        return new AccountState(opened, accounts.statusOf(id), accounts.isHeld(id), journal.balanceOf(opened));
+    private HoldFlow holdsIn(WriteStore store) {
+        return new HoldFlow(store, postingsIn(store));
     }
 
     private void requireOpened(Account account) {
@@ -314,23 +206,6 @@ public final class InMemoryLedger implements Ledger {
     private List<Hold> activeHoldsOn(HoldableAccount account) {
         requireOpened(account.available());
         return holds.activeOn(account);
-    }
-
-    private PostedTransaction stamp(Transaction transaction) {
-        Instant recordedAt = nextRecordedAt();
-        LocalDate valueDate = transaction.valueDate().orElse(LocalDate.ofInstant(recordedAt, clock.getZone()));
-        Hash previousHash = journal.latestHash();
-        Hash hash = HashChain.hashOf(previousHash, HashChain.canonicalOf(transaction, recordedAt, valueDate));
-        return new PostedTransaction(transaction, recordedAt, valueDate, previousHash, hash);
-    }
-
-    private Instant nextRecordedAt() {
-        Instant now = clock.instant();
-        Optional<Instant> latest = journal.latestRecordedAt();
-        if (latest.isPresent() && now.isBefore(latest.get())) {
-            return latest.get();
-        }
-        return now;
     }
 
     private AccountStatus statusOf(Account account) {
@@ -423,10 +298,10 @@ public final class InMemoryLedger implements Ledger {
         }
     }
 
-    private void write(Runnable action) {
+    private void write(Consumer<WriteStore> change) {
         lock.writeLock().lock();
         try {
-            action.run();
+            change.accept(writeStore);
         } finally {
             lock.writeLock().unlock();
         }
