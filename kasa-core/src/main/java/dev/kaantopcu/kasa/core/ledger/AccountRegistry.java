@@ -3,8 +3,6 @@ package dev.kaantopcu.kasa.core.ledger;
 import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.AccountId;
 import dev.kaantopcu.kasa.core.account.AccountStatus;
-import dev.kaantopcu.kasa.core.account.HoldableAccount;
-import dev.kaantopcu.kasa.core.money.Money;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,9 +24,7 @@ final class AccountRegistry {
     private final Map<AccountId, List<Account>> accountsByBranch = new HashMap<>();
 
     void open(Account account) {
-        requireOpenable(account);
-        if (!accountsById.containsKey(account.id())) {
-            accountsById.put(account.id(), account);
+        if (accountsById.putIfAbsent(account.id(), account) == null) {
             statusesById.put(account.id(), AccountStatus.OPEN);
             listUnderEveryBranch(account);
         }
@@ -42,57 +38,24 @@ final class AccountRegistry {
         }
     }
 
-    void openHoldable(HoldableAccount account) {
-        List<Account> accountsToOpen = List.of(account.available(), account.held());
-        accountsToOpen.forEach(this::requireOpenable);
-        accountsToOpen.forEach(this::open);
-        markHeld(account.held());
+    void changeStatus(AccountId id, AccountStatus status) {
+        statusesById.put(id, status);
     }
 
-    void markHeld(Account held) {
-        heldAccountIds.add(held.id());
-    }
-
-    boolean isHeld(Account account) {
-        return heldAccountIds.contains(account.id());
-    }
-
-    void requireNotHeld(Account account) {
-        if (isHeld(account)) {
-            throw new HeldAccountPostingException(account.id());
-        }
-    }
-
-    private void requireOpenable(Account account) {
-        if (accountsById.containsKey(account.id())) {
-            requireSameDefinition(account);
-            requireNotClosed(account);
-        }
-    }
-
-    void freeze(Account account) {
-        changeStatus(account, AccountStatus.FROZEN);
-    }
-
-    void unfreeze(Account account) {
-        changeStatus(account, AccountStatus.OPEN);
-    }
-
-    void close(Account account, Money balance) {
-        if (statusOf(account) == AccountStatus.CLOSED) {
-            return;
-        }
-        requireZeroBalance(account, balance);
-        statusesById.put(account.id(), AccountStatus.CLOSED);
-    }
-
-    AccountStatus statusOf(Account account) {
-        requireOpened(account);
-        return statusesById.get(account.id());
+    void markHeld(AccountId id) {
+        heldAccountIds.add(id);
     }
 
     Optional<Account> find(AccountId id) {
         return Optional.ofNullable(accountsById.get(id));
+    }
+
+    AccountStatus statusOf(AccountId id) {
+        return statusesById.get(id);
+    }
+
+    boolean isHeld(AccountId id) {
+        return heldAccountIds.contains(id);
     }
 
     List<Account> opened() {
@@ -105,38 +68,5 @@ final class AccountRegistry {
             throw new AccountNotOpenException(branch);
         }
         return List.copyOf(branchAccounts);
-    }
-
-    void requireOpened(Account account) {
-        if (!accountsById.containsKey(account.id())) {
-            throw new AccountNotOpenException(account.id());
-        }
-        requireSameDefinition(account);
-    }
-
-    private void changeStatus(Account account, AccountStatus target) {
-        if (statusOf(account) == target) {
-            return;
-        }
-        requireNotClosed(account);
-        statusesById.put(account.id(), target);
-    }
-
-    private void requireSameDefinition(Account account) {
-        if (!accountsById.get(account.id()).equals(account)) {
-            throw new AccountDefinitionConflictException(account.id());
-        }
-    }
-
-    private void requireNotClosed(Account account) {
-        if (statusesById.get(account.id()) == AccountStatus.CLOSED) {
-            throw new AccountClosedException(account.id());
-        }
-    }
-
-    private static void requireZeroBalance(Account account, Money balance) {
-        if (!balance.isZero()) {
-            throw new NonZeroBalanceException(account.id(), balance);
-        }
     }
 }

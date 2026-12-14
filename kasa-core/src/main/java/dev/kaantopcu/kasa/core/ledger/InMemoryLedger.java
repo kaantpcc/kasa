@@ -61,7 +61,7 @@ public final class InMemoryLedger implements Ledger {
     @Override
     public void open(Account account) {
         Objects.requireNonNull(account, "account");
-        write(() -> accounts.open(account));
+        write(() -> openAccount(account));
     }
 
     @Override
@@ -73,13 +73,13 @@ public final class InMemoryLedger implements Ledger {
     @Override
     public void freeze(Account account) {
         Objects.requireNonNull(account, "account");
-        write(() -> accounts.freeze(account));
+        write(() -> changeStatus(account, AccountStatus.FROZEN));
     }
 
     @Override
     public void unfreeze(Account account) {
         Objects.requireNonNull(account, "account");
-        write(() -> accounts.unfreeze(account));
+        write(() -> changeStatus(account, AccountStatus.OPEN));
     }
 
     @Override
@@ -177,7 +177,7 @@ public final class InMemoryLedger implements Ledger {
     @Override
     public AccountStatus status(Account account) {
         Objects.requireNonNull(account, "account");
-        return read(() -> accounts.statusOf(account));
+        return read(() -> statusOf(account));
     }
 
     @Override
@@ -191,38 +191,50 @@ public final class InMemoryLedger implements Ledger {
         return read(() -> HashChain.firstBrokenLink(journal.postedInOrder()));
     }
 
-    private void record(Transaction transaction) {
-        Optional<PostedTransaction> existing = journal.postedWith(transaction.idempotencyKey());
-        if (existing.isPresent()) {
-            existing.get().requireRepeatedBy(transaction);
+    private void openAccount(Account account) {
+        requireOpenable(account);
+        accounts.open(account);
+    }
+
+    private void openHoldableAccount(HoldableAccount account) {
+        requireEmptyWhenFirstHeld(account.held());
+        requireOpenable(account.available());
+        requireOpenable(account.held());
+        accounts.open(account.available());
+        accounts.open(account.held());
+        accounts.markHeld(account.held().id());
+    }
+
+    private void requireOpenable(Account account) {
+        findState(account.id()).ifPresent(opened -> AccountRules.requireOpenableAgain(opened, account));
+    }
+
+    private void requireEmptyWhenFirstHeld(Account held) {
+        findState(held.id()).ifPresent(opened -> HoldRules.requireEmptyWhenFirstHeld(opened, held));
+    }
+
+    private void changeStatus(Account account, AccountStatus target) {
+        AccountState opened = openedStateOf(account);
+        if (opened.status() == target) {
             return;
         }
-        PostingRules.check(load(transaction));
-        journal.append(stamp(transaction));
+        AccountRules.requireNotClosed(opened);
+        accounts.changeStatus(account.id(), target);
     }
 
-    private Posting load(Transaction transaction) {
-        Map<AccountId, AccountState> states = new HashMap<>();
-        for (Entry entry : transaction.entries()) {
-            accounts.find(entry.account().id()).ifPresent(opened -> states.put(opened.id(), stateOf(opened)));
+    private void closeAccount(Account account) {
+        AccountState opened = openedStateOf(account);
+        if (opened.status() == AccountStatus.CLOSED) {
+            return;
         }
-        return new Posting(transaction, states, transaction.refundOf().flatMap(this::refundLimitsOf));
-    }
-
-    private AccountState stateOf(Account opened) {
-        return new AccountState(opened, accounts.statusOf(opened), journal.balanceOf(opened));
-    }
-
-    private Optional<RefundLimits> refundLimitsOf(IdempotencyKey originalKey) {
-        return journal.postedWith(originalKey)
-                .map(original -> new RefundLimits(original.transaction(), journal.refundChainOf(originalKey)));
+        AccountRules.requireClosable(opened, holds.activeCountFrom(account.id()));
+        accounts.changeStatus(account.id(), AccountStatus.CLOSED);
     }
 
     private void recordOutsideHolds(Transaction transaction) {
-        for (Entry entry : transaction.entries()) {
-            accounts.requireNotHeld(entry.account());
-        }
-        record(transaction);
+        Posting posting = load(transaction);
+        HoldRules.requireOutsideHolds(posting);
+        record(posting);
     }
 
     private void recordReversal(IdempotencyKey key) {
@@ -231,57 +243,76 @@ public final class InMemoryLedger implements Ledger {
         recordOutsideHolds(original.transaction().reversedOn(original.valueDate()));
     }
 
-    private void openHoldableAccount(HoldableAccount account) {
-        requireEmptyWhenFirstHeld(account.held());
-        accounts.openHoldable(account);
-    }
-
-    private void closeAccount(Account account) {
-        Money balance = calculateBalance(account);
-        if (holds.hasActiveHoldsFrom(account)) {
-            throw new ActiveHoldsException(account.id());
-        }
-        accounts.close(account, balance);
-    }
-
     private void recordHold(Hold hold) {
         requireEmptyWhenFirstHeld(hold.account().held());
-        record(hold.place());
+        record(load(hold.place()));
         holds.remember(hold);
-        accounts.markHeld(hold.account().held());
-    }
-
-    private void requireEmptyWhenFirstHeld(Account held) {
-        if (accounts.isHeld(held)) {
-            return;
-        }
-        Money balance = journal.balanceOf(held);
-        if (!balance.isZero()) {
-            throw new HeldAccountNotEmptyException(held.id(), balance);
-        }
+        accounts.markHeld(hold.account().held().id());
     }
 
     private void recordCapture(IdempotencyKey holdKey, Account destination, Money amount) {
-        accounts.requireNotHeld(destination);
+        findState(destination.id()).ifPresent(HoldRules::requireNotHeld);
         settleHold(holdKey, hold -> hold.capture(destination, amount));
     }
 
     private void settleHold(IdempotencyKey holdKey, Function<Hold, Transaction> settlement) {
-        Hold hold = holds.find(holdKey).orElseThrow(() -> new TransactionNotFoundException(holdKey));
-        Transaction settlementTransaction = settlement.apply(hold);
+        HoldState state = holds.find(holdKey).orElseThrow(() -> new TransactionNotFoundException(holdKey));
+        Transaction settlementTransaction = settlement.apply(state.hold());
         Optional<PostedTransaction> existing = journal.postedWith(settlementTransaction.idempotencyKey());
         if (existing.isPresent() && existing.get().transaction().equals(settlementTransaction)) {
             return;
         }
-        if (!holds.isActive(hold)) {
-            throw new HoldAlreadySettledException(holdKey);
+        HoldRules.requireUnsettled(state);
+        record(load(settlementTransaction));
+        holds.settle(state.hold());
+    }
+
+    private void record(Posting posting) {
+        Transaction transaction = posting.transaction();
+        Optional<PostedTransaction> existing = journal.postedWith(transaction.idempotencyKey());
+        if (existing.isPresent()) {
+            existing.get().requireRepeatedBy(transaction);
+            return;
         }
-        record(settlementTransaction);
-        holds.settle(hold);
+        PostingRules.check(posting);
+        journal.append(stamp(transaction));
+    }
+
+    private Posting load(Transaction transaction) {
+        Map<AccountId, AccountState> states = new HashMap<>();
+        for (Entry entry : transaction.entries()) {
+            findState(entry.account().id()).ifPresent(opened -> states.put(opened.account().id(), opened));
+        }
+        return new Posting(transaction, states, transaction.refundOf().flatMap(this::refundLimitsOf));
+    }
+
+    private Optional<RefundLimits> refundLimitsOf(IdempotencyKey originalKey) {
+        return journal.postedWith(originalKey)
+                .map(original -> new RefundLimits(original.transaction(), journal.refundChainOf(originalKey)));
+    }
+
+    private Optional<AccountState> findState(AccountId id) {
+        return accounts.find(id).map(this::stateOf);
+    }
+
+    private AccountState openedStateOf(Account account) {
+        requireOpened(account);
+        return stateOf(account);
+    }
+
+    private AccountState stateOf(Account opened) {
+        AccountId id = opened.id();
+        return new AccountState(opened, accounts.statusOf(id), accounts.isHeld(id), journal.balanceOf(opened));
+    }
+
+    private void requireOpened(Account account) {
+        Account opened = accounts.find(account.id())
+                .orElseThrow(() -> new AccountNotOpenException(account.id()));
+        AccountRules.requireSameDefinition(opened, account);
     }
 
     private List<Hold> activeHoldsOn(HoldableAccount account) {
-        accounts.requireOpened(account.available());
+        requireOpened(account.available());
         return holds.activeOn(account);
     }
 
@@ -302,23 +333,28 @@ public final class InMemoryLedger implements Ledger {
         return now;
     }
 
+    private AccountStatus statusOf(Account account) {
+        requireOpened(account);
+        return accounts.statusOf(account.id());
+    }
+
     private Money calculateBalance(Account account) {
-        accounts.requireOpened(account);
+        requireOpened(account);
         return journal.balanceOf(account);
     }
 
     private Money calculateBalanceAsOf(Account account, Instant asOf) {
-        accounts.requireOpened(account);
+        requireOpened(account);
         return journal.balanceBefore(account, asOf);
     }
 
     private List<Entry> entriesOf(Account account) {
-        accounts.requireOpened(account);
+        requireOpened(account);
         return journal.entriesOf(account);
     }
 
     private Statement buildStatement(Account account, Instant from, Instant to) {
-        accounts.requireOpened(account);
+        requireOpened(account);
         requireOrderedPeriod(from, to);
         Money openingBalance = journal.balanceBefore(account, from);
         List<StatementLine> lines = journal.statementLines(account, from, to);

@@ -1115,6 +1115,19 @@ abstract class LedgerContractTest {
     }
 
     @Test
+    void rejectsClosingAvailableAccountWhileOneOfItsHoldsIsActive() {
+        fundSeller("300.00");
+        Account available = SELLER.available();
+        ledger.placeHold(new Hold(HOLD_KEY, SELLER, lira("200.00")));
+        ledger.placeHold(new Hold(new IdempotencyKey("payout-2-hold"), SELLER, lira("100.00")));
+        ledger.captureHold(HOLD_KEY, BANK, lira("200.00"));
+
+        assertThatThrownBy(() -> ledger.close(available)).isInstanceOf(ActiveHoldsException.class);
+
+        assertThat(ledger.status(available)).isEqualTo(AccountStatus.OPEN);
+    }
+
+    @Test
     void rejectsHoldWhenHeldAccountAlreadyHasMoney() {
         fundSeller("600.00");
         ledger.post(Transaction.builder("misplaced-1")
@@ -1188,6 +1201,19 @@ abstract class LedgerContractTest {
                 .isInstanceOf(AccountDefinitionConflictException.class);
 
         assertThatThrownBy(() -> ledger.status(newWallet))
+                .isInstanceOf(AccountNotOpenException.class);
+    }
+
+    @Test
+    void rejectsOpeningHoldableAccountWhoseAvailableAccountConflicts() {
+        Account newHeldAccount = account("seller:42:wallet:payouts", Side.CREDIT, nonNegative());
+        HoldableAccount conflicting = new HoldableAccount(
+                account("seller:42:wallet", Side.CREDIT, unlimited()), newHeldAccount);
+
+        assertThatThrownBy(() -> ledger.openHoldable(conflicting))
+                .isInstanceOf(AccountDefinitionConflictException.class);
+
+        assertThatThrownBy(() -> ledger.status(newHeldAccount))
                 .isInstanceOf(AccountNotOpenException.class);
     }
 

@@ -35,7 +35,11 @@ final class PostingFixture {
     }
 
     static AccountState state(Account account, AccountStatus status, String balance) {
-        return new AccountState(account, status, lira(balance));
+        return new AccountState(account, status, false, lira(balance));
+    }
+
+    static AccountState held(Account account, String balance) {
+        return new AccountState(account, AccountStatus.OPEN, true, lira(balance));
     }
 
     static Transaction.Builder moneyIn(String key, String amount) {

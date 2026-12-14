@@ -18,11 +18,11 @@ record Posting(Transaction transaction,
         this(transaction, transaction.balanceChanges(), Map.copyOf(accounts), refundLimits);
     }
 
+    Optional<AccountState> find(Account account) {
+        return Optional.ofNullable(accounts.get(account.id()));
+    }
+
     AccountState stateOf(Account account) {
-        AccountState state = accounts.get(account.id());
-        if (state == null) {
-            throw new AccountNotOpenException(account.id());
-        }
-        return state;
+        return find(account).orElseThrow(() -> new AccountNotOpenException(account.id()));
     }
 }

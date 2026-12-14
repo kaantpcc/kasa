@@ -1,6 +1,5 @@
 package dev.kaantopcu.kasa.core.ledger;
 
-import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.AccountId;
 import dev.kaantopcu.kasa.core.account.HoldableAccount;
 
@@ -31,11 +30,11 @@ final class HoldBook {
         activeCountByAvailableAccount.computeIfPresent(availableIdOf(hold), (id, count) -> count == 1 ? null : count - 1);
     }
 
-    Optional<Hold> find(IdempotencyKey holdKey) {
-        return Optional.ofNullable(holdsByKey.get(holdKey));
+    Optional<HoldState> find(IdempotencyKey holdKey) {
+        return Optional.ofNullable(holdsByKey.get(holdKey)).map(hold -> new HoldState(hold, isActive(hold)));
     }
 
-    boolean isActive(Hold hold) {
+    private boolean isActive(Hold hold) {
         return activeByAccount.getOrDefault(hold.account(), Map.of()).containsKey(hold.key());
     }
 
@@ -43,8 +42,8 @@ final class HoldBook {
         return List.copyOf(activeByAccount.getOrDefault(account, Map.of()).values());
     }
 
-    boolean hasActiveHoldsFrom(Account available) {
-        return activeCountByAvailableAccount.containsKey(available.id());
+    int activeCountFrom(AccountId available) {
+        return activeCountByAvailableAccount.getOrDefault(available, 0);
     }
 
     private static AccountId availableIdOf(Hold hold) {
