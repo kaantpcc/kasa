@@ -17,6 +17,13 @@ class HashTest {
     }
 
     @Test
+    void acceptsEveryLowercaseHexDigit() {
+        String everyDigit = "0123456789abcdef".repeat(4);
+
+        assertThat(new Hash(everyDigit).value()).isEqualTo(everyDigit);
+    }
+
+    @Test
     void genesisIsSixtyFourZeros() {
         assertThat(Hash.GENESIS.value()).isEqualTo("0".repeat(64));
     }
@@ -27,6 +34,10 @@ class HashTest {
             "abc",
             "8C65749A5E52EEC4B8CA15D73063548A994136940305047C04BD4EAA303FD68A",
             "8c65749a5e52eec4b8ca15d73063548a994136940305047c04bd4eaa303fd68g",
+            "8c65749a5e52eec4b8ca15d73063548a994136940305047c04bd4eaa303fd68`",
+            "8c65749a5e52eec4b8ca15d73063548a994136940305047c04bd4eaa303fd68/",
+            "8c65749a5e52eec4b8ca15d73063548a994136940305047c04bd4eaa303fd68:",
+            "g8c65749a5e52eec4b8ca15d73063548a994136940305047c04bd4eaa303fd68",
             "8c65749a5e52eec4b8ca15d73063548a994136940305047c04bd4eaa303fd68a0"
     })
     void rejectsValueThatIsNotSixtyFourLowercaseHexCharacters(String value) {

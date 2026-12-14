@@ -12,12 +12,13 @@ final class HashChain {
 
     private static final String ALGORITHM = "SHA-256";
     private static final String ABSENT = "";
+    private static final int TYPICAL_CONTENT_LENGTH = 512;
 
     private HashChain() {
     }
 
     static String canonicalOf(Transaction transaction, Instant recordedAt, LocalDate valueDate) {
-        StringBuilder canonical = new StringBuilder();
+        StringBuilder canonical = new StringBuilder(TYPICAL_CONTENT_LENGTH);
         append(canonical, transaction.idempotencyKey().value());
         append(canonical, recordedAt.toString());
         append(canonical, valueDate.toString());

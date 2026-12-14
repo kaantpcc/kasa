@@ -37,6 +37,16 @@ class HashChainTest {
     }
 
     @Test
+    void keepsContentFormatThatStoredHashesWereComputedFrom() {
+        Transaction refund = linkedRefund("Damaged item", "order-1");
+
+        assertThat(canonicalOf(refund)).isEqualTo("8:refund-1" + "20:2026-11-16T09:00:00Z" + "10:2026-11-16"
+                + "12:Damaged item" + "7:order-1"
+                + "16:seller:42:wallet" + "6:100.00" + "3:TRY" + "5:DEBIT"
+                + "17:customer-payments" + "6:100.00" + "3:TRY" + "6:CREDIT");
+    }
+
+    @Test
     void givesSameHashForSameContent() {
         String content = HashChain.canonicalOf(sale("order-1", "900.00"), RECORDED_AT, VALUE_DATE);
 
