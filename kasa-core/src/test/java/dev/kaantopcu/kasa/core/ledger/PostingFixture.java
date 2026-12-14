@@ -7,6 +7,9 @@ import dev.kaantopcu.kasa.core.account.BalancePolicy;
 import dev.kaantopcu.kasa.core.account.Side;
 import dev.kaantopcu.kasa.core.money.Money;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Currency;
 import java.util.HashMap;
 import java.util.List;
@@ -52,6 +55,15 @@ final class PostingFixture {
         return Transaction.builder(key)
                 .debit(SELLER_WALLET, lira(amount))
                 .credit(CUSTOMER_PAYMENTS, lira(amount));
+    }
+
+    static PostedTransaction append(WriteStore store, Transaction transaction, Instant recordedAt) {
+        LocalDate valueDate = LocalDate.ofInstant(recordedAt, ZoneOffset.UTC);
+        Hash previousHash = store.chainTip().hash();
+        Hash hash = HashChain.hashOf(previousHash, HashChain.canonicalOf(transaction, recordedAt, valueDate));
+        PostedTransaction posted = new PostedTransaction(transaction, recordedAt, valueDate, previousHash, hash);
+        store.append(posted);
+        return posted;
     }
 
     static Account account(String id, Side normalBalance, BalancePolicy balancePolicy) {

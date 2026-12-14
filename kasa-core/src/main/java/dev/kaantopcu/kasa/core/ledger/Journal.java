@@ -1,25 +1,26 @@
 package dev.kaantopcu.kasa.core.ledger;
 
 import dev.kaantopcu.kasa.core.account.Account;
+import dev.kaantopcu.kasa.core.account.AccountId;
+import dev.kaantopcu.kasa.core.account.Side;
 import dev.kaantopcu.kasa.core.money.Money;
 
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// Not thread-safe on its own: InMemoryLedger calls it only while holding its read or write lock.
-// The per-account histories and the refund index are derived from the posted transactions (ADR-0019);
-// the transactions stay the only source of truth (ADR-0001).
+// The maps only make lookups fast; the posted transactions are the source of truth.
 final class Journal {
 
     private final Map<IdempotencyKey, PostedTransaction> postedByKey = new HashMap<>();
     private final List<PostedTransaction> postedInOrder = new ArrayList<>();
-    private final Map<Account, AccountHistory> historiesByAccount = new HashMap<>();
+    private final Map<AccountId, AccountHistory> historiesByAccount = new HashMap<>();
     private final Map<IdempotencyKey, List<PostedTransaction>> refundsByOriginal = new HashMap<>();
 
     void append(PostedTransaction posted) {
@@ -29,7 +30,8 @@ final class Journal {
         transaction.refundOf().ifPresent(originalKey ->
                 refundsByOriginal.computeIfAbsent(originalKey, key -> new ArrayList<>()).add(posted));
         for (Entry entry : transaction.entries()) {
-            historiesByAccount.computeIfAbsent(entry.account(), AccountHistory::new).record(posted, entry);
+            Account account = entry.account();
+            historiesByAccount.computeIfAbsent(account.id(), id -> new AccountHistory(account)).record(posted, entry);
         }
     }
 
@@ -59,7 +61,7 @@ final class Journal {
     }
 
     List<PostedTransaction> postedInOrder() {
-        return List.copyOf(postedInOrder);
+        return Collections.unmodifiableList(postedInOrder);
     }
 
     Money balanceOf(Account account) {
@@ -74,8 +76,10 @@ final class Journal {
         return historyOf(account).entries();
     }
 
-    List<Entry> entriesBefore(Account account, Instant before) {
-        return historyOf(account).entriesBefore(before);
+    TrialBalanceLine totalsBefore(Account account, Instant before) {
+        AccountHistory history = historyOf(account);
+        return new TrialBalanceLine(account,
+                history.totalBefore(before, Side.DEBIT), history.totalBefore(before, Side.CREDIT));
     }
 
     List<StatementLine> statementLines(Account account, Instant from, Instant to) {
@@ -83,7 +87,7 @@ final class Journal {
     }
 
     private AccountHistory historyOf(Account account) {
-        AccountHistory history = historiesByAccount.get(account);
+        AccountHistory history = historiesByAccount.get(account.id());
         if (history == null) {
             return new AccountHistory(account);
         }

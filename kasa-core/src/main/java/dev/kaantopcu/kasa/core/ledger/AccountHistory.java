@@ -1,13 +1,13 @@
 package dev.kaantopcu.kasa.core.ledger;
 
 import dev.kaantopcu.kasa.core.account.Account;
+import dev.kaantopcu.kasa.core.account.Side;
 import dev.kaantopcu.kasa.core.money.Money;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-// Not thread-safe on its own: Journal uses it only while InMemoryLedger holds its read or write lock.
 final class AccountHistory {
 
     private final Money zero;
@@ -31,11 +31,17 @@ final class AccountHistory {
     }
 
     List<Entry> entries() {
-        return entriesOf(lines);
+        return lines.stream().map(StatementLine::entry).toList();
     }
 
-    List<Entry> entriesBefore(Instant before) {
-        return entriesOf(lines.subList(0, countBefore(before)));
+    Money totalBefore(Instant before, Side side) {
+        Money total = zero;
+        for (StatementLine line : lines.subList(0, countBefore(before))) {
+            if (line.entry().side() == side) {
+                total = total.add(line.entry().amount());
+            }
+        }
+        return total;
     }
 
     List<StatementLine> linesBetween(Instant from, Instant to) {
@@ -49,7 +55,7 @@ final class AccountHistory {
         return lines.get(count - 1).balanceAfter();
     }
 
-    // Recorded times never go backwards (ADR-0012), so the lines are sorted and a binary search finds the boundary.
+    // Recorded times never go backwards, so the lines are sorted and a binary search finds the boundary.
     private int countBefore(Instant before) {
         int low = 0;
         int high = lines.size();
@@ -62,13 +68,5 @@ final class AccountHistory {
             }
         }
         return low;
-    }
-
-    private static List<Entry> entriesOf(List<StatementLine> lines) {
-        List<Entry> entries = new ArrayList<>(lines.size());
-        for (StatementLine line : lines) {
-            entries.add(line.entry());
-        }
-        return List.copyOf(entries);
     }
 }

@@ -61,10 +61,14 @@ class AccountHistoryTest {
     }
 
     @Test
-    void readsEntriesRecordedBeforeTheBoundary() {
-        recordDepositsAtNineTenTenAndEleven();
+    void totalsEachSideBeforeTheBoundary() {
+        record(NINE, deposit("deposit-1", "100.00"));
+        record(TEN, withdrawal("withdrawal-1", "30.00"));
+        record(TEN, deposit("deposit-2", "50.00"));
+        record(ELEVEN, deposit("deposit-3", "5.00"));
 
-        assertThat(history.entriesBefore(ELEVEN)).hasSize(3);
+        assertThat(history.totalBefore(ELEVEN, Side.DEBIT)).isEqualTo(lira("150.00"));
+        assertThat(history.totalBefore(ELEVEN, Side.CREDIT)).isEqualTo(lira("30.00"));
     }
 
     @Test

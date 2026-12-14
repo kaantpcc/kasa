@@ -5,68 +5,51 @@ import dev.kaantopcu.kasa.core.account.AccountId;
 import dev.kaantopcu.kasa.core.account.AccountStatus;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
-// Not thread-safe on its own: InMemoryLedger calls it only while holding its read or write lock.
-// Each account is also listed under its own id and every parent id, so that a branch is found
-// without scanning every account (ADR-0019).
 final class AccountRegistry {
 
-    private final Map<AccountId, Account> accountsById = new LinkedHashMap<>();
-    private final Map<AccountId, AccountStatus> statusesById = new HashMap<>();
-    private final Set<AccountId> heldAccountIds = new HashSet<>();
-    private final Map<AccountId, List<Account>> accountsByBranch = new HashMap<>();
+    private final Map<AccountId, OpenedAccount> accountsById = new LinkedHashMap<>();
+    private final Map<AccountId, List<AccountId>> idsByBranch = new HashMap<>();
 
     void open(Account account) {
-        if (accountsById.putIfAbsent(account.id(), account) == null) {
-            statusesById.put(account.id(), AccountStatus.OPEN);
-            listUnderEveryBranch(account);
+        OpenedAccount opened = new OpenedAccount(account, AccountStatus.OPEN, false);
+        if (accountsById.putIfAbsent(account.id(), opened) == null) {
+            listUnderEveryBranch(account.id());
         }
     }
 
-    private void listUnderEveryBranch(Account account) {
-        Optional<AccountId> branch = Optional.of(account.id());
+    private void listUnderEveryBranch(AccountId id) {
+        Optional<AccountId> branch = Optional.of(id);
         while (branch.isPresent()) {
-            accountsByBranch.computeIfAbsent(branch.get(), id -> new ArrayList<>()).add(account);
+            idsByBranch.computeIfAbsent(branch.get(), key -> new ArrayList<>()).add(id);
             branch = branch.get().parent();
         }
     }
 
     void changeStatus(AccountId id, AccountStatus status) {
-        statusesById.put(id, status);
+        accountsById.computeIfPresent(id, (key, opened) -> opened.withStatus(status));
     }
 
     void markHeld(AccountId id) {
-        heldAccountIds.add(id);
+        accountsById.computeIfPresent(id, (key, opened) -> opened.asHeld());
     }
 
-    Optional<Account> find(AccountId id) {
+    Optional<OpenedAccount> find(AccountId id) {
         return Optional.ofNullable(accountsById.get(id));
     }
 
-    AccountStatus statusOf(AccountId id) {
-        return statusesById.get(id);
+    Collection<OpenedAccount> opened() {
+        return Collections.unmodifiableCollection(accountsById.values());
     }
 
-    boolean isHeld(AccountId id) {
-        return heldAccountIds.contains(id);
-    }
-
-    List<Account> opened() {
-        return List.copyOf(accountsById.values());
-    }
-
-    List<Account> accountsWithin(AccountId branch) {
-        List<Account> branchAccounts = accountsByBranch.get(branch);
-        if (branchAccounts == null) {
-            throw new AccountNotOpenException(branch);
-        }
-        return List.copyOf(branchAccounts);
+    List<AccountId> idsWithin(AccountId branch) {
+        return Collections.unmodifiableList(idsByBranch.getOrDefault(branch, List.of()));
     }
 }

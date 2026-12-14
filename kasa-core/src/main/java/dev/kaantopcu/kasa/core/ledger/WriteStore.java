@@ -6,8 +6,8 @@ import dev.kaantopcu.kasa.core.account.AccountStatus;
 
 import java.util.Optional;
 
-// What a ledger needs from its storage while it changes something. Each method should cost a database
-// one query, or a few for load and append, and all calls of one change run in one transaction (ADR-0024).
+// Each method should cost a database one query, or a few for load and append.
+// All calls of one change run in one database transaction.
 interface WriteStore {
 
     Optional<AccountState> findAccount(AccountId id);

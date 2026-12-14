@@ -10,9 +10,13 @@ import dev.kaantopcu.kasa.core.money.Money;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Instant;
 import java.util.Currency;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static dev.kaantopcu.kasa.core.account.BalancePolicy.nonNegative;
 import static dev.kaantopcu.kasa.core.account.BalancePolicy.overdraft;
@@ -671,13 +675,25 @@ abstract class LedgerContractTest {
                 .hasMessage("Account seller:42:wallet is already open with a different definition");
     }
 
-    @Test
-    void rejectsBalanceOfDifferentDefinitionOfOpenAccount() {
-        Account debitNormalWallet = account("seller:42:wallet", Side.DEBIT, nonNegative());
-
-        assertThatThrownBy(() -> ledger.balance(debitNormalWallet))
+    @ParameterizedTest
+    @MethodSource("readsOfAccountWithDifferentDefinition")
+    void rejectsReadingWithDifferentDefinitionOfOpenAccount(Consumer<Ledger> read) {
+        assertThatThrownBy(() -> read.accept(ledger))
                 .isInstanceOf(AccountDefinitionConflictException.class)
                 .hasMessageContaining("seller:42:wallet");
+    }
+
+    private static Stream<Consumer<Ledger>> readsOfAccountWithDifferentDefinition() {
+        Account wallet = account("seller:42:wallet", Side.CREDIT, unlimited());
+        HoldableAccount seller = new HoldableAccount(wallet, SELLER.held());
+        return Stream.of(
+                ledger -> ledger.balance(wallet),
+                ledger -> ledger.balanceAsOf(wallet, Instant.EPOCH),
+                ledger -> ledger.entries(wallet),
+                ledger -> ledger.statement(wallet, Instant.EPOCH, Instant.EPOCH),
+                ledger -> ledger.status(wallet),
+                ledger -> ledger.totalBalance(seller),
+                ledger -> ledger.activeHolds(seller));
     }
 
     @Test
