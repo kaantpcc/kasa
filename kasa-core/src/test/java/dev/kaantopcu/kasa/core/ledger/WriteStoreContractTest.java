@@ -9,7 +9,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.time.LocalDate;
 
 import static dev.kaantopcu.kasa.core.ledger.PostingFixture.CUSTOMER_PAYMENTS;
 import static dev.kaantopcu.kasa.core.ledger.PostingFixture.SELLER_WALLET;
@@ -27,7 +26,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 abstract class WriteStoreContractTest {
 
     private static final Instant RECORDED_AT = Instant.parse("2026-12-14T09:00:00Z");
-    private static final LocalDate VALUE_DATE = LocalDate.of(2026, 12, 14);
     private static final Account HELD = account("seller:42:held", Side.CREDIT, BalancePolicy.nonNegative());
     private static final Hold HOLD = holdOf("payout-1-hold");
 
@@ -151,11 +149,7 @@ abstract class WriteStoreContractTest {
     }
 
     private PostedTransaction append(Transaction transaction) {
-        Hash previousHash = store.chainTip().hash();
-        Hash hash = HashChain.hashOf(previousHash, HashChain.canonicalOf(transaction, RECORDED_AT, VALUE_DATE));
-        PostedTransaction posted = new PostedTransaction(transaction, RECORDED_AT, VALUE_DATE, previousHash, hash);
-        store.append(posted);
-        return posted;
+        return PostingFixture.append(store, transaction, RECORDED_AT);
     }
 
     private static Hold holdOf(String key) {

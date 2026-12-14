@@ -6,7 +6,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Optional;
 
 final class HashChain {
@@ -40,7 +39,7 @@ final class HashChain {
         return new Hash(HexFormat.of().formatHex(digest.digest()));
     }
 
-    static Optional<IdempotencyKey> firstBrokenLink(List<PostedTransaction> chain) {
+    static Optional<IdempotencyKey> firstBrokenLink(Iterable<PostedTransaction> chain) {
         Hash expectedPrevious = Hash.GENESIS;
         for (PostedTransaction posted : chain) {
             if (!posted.previousHash().equals(expectedPrevious) || !posted.hash().equals(recomputedHashOf(posted))) {

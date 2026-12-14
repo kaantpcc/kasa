@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-// Not thread-safe on its own: InMemoryLedger calls it only while holding its read or write lock.
-// Active holds are kept per account so that listing them does not scan every hold ever placed (ADR-0019).
 final class HoldBook {
 
     private final Map<IdempotencyKey, Hold> holdsByKey = new HashMap<>();
