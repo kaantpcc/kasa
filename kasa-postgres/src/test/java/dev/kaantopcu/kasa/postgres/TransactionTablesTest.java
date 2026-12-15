@@ -7,19 +7,21 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.CHECK_VIOLATION;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.FOREIGN_KEY_VIOLATION;
+import static dev.kaantopcu.kasa.postgres.SchemaFixture.INSERT_TRANSACTION;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.UNIQUE_VIOLATION;
+import static dev.kaantopcu.kasa.postgres.SchemaFixture.VALUE_DATE;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.assertRejected;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.count;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.execute;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.inRolledBackTransaction;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.insertChainRecord;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.openAccount;
+import static dev.kaantopcu.kasa.postgres.SchemaFixture.postTransaction;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TransactionTablesTest {
@@ -28,12 +30,8 @@ class TransactionTablesTest {
     private static final String WALLET = "seller:42:wallet";
     private static final String FEES = "fees";
     private static final String ORDER = "order-1";
-    private static final LocalDate VALUE_DATE = LocalDate.parse("2026-12-15");
     private static final BigDecimal AMOUNT = new BigDecimal("100.10");
 
-    private static final String INSERT_TRANSACTION = "INSERT INTO kasa.transactions "
-            + "(position, idempotency_key, requested_value_date, value_date, description, refund_of) "
-            + "VALUES (?, ?, ?, ?, ?, ?)";
     private static final String INSERT_ENTRY = "INSERT INTO kasa.entries "
             + "(transaction_position, line, account_id, side, amount, balance_after) VALUES (?, ?, ?, ?, ?, ?)";
 
@@ -41,7 +39,7 @@ class TransactionTablesTest {
     void keepsAmountsAndBalancesExactlyAsWritten() throws SQLException {
         inRolledBackTransaction(connection -> {
             openAccounts(connection);
-            postOrder(connection, 3, ORDER);
+            postTransaction(connection, 3, ORDER);
             execute(connection, INSERT_ENTRY, 3, 1, WALLET, "DEBIT", AMOUNT, new BigDecimal("-100.10"));
             execute(connection, INSERT_ENTRY, 3, 2, FEES, "CREDIT", AMOUNT, new BigDecimal("2500"));
 
@@ -55,8 +53,8 @@ class TransactionTablesTest {
     @Test
     void rejectsIdempotencyKeyUsedTwice() {
         assertRejected(UNIQUE_VIOLATION, connection -> {
-            postOrder(connection, 1, ORDER);
-            postOrder(connection, 2, ORDER);
+            postTransaction(connection, 1, ORDER);
+            postTransaction(connection, 2, ORDER);
         });
     }
 
@@ -71,7 +69,7 @@ class TransactionTablesTest {
     @Test
     void linksRefundToOriginalTransaction() throws SQLException {
         inRolledBackTransaction(connection -> {
-            postOrder(connection, 1, ORDER);
+            postTransaction(connection, 1, ORDER);
             insertChainRecord(connection, 2, TRANSACTION);
             execute(connection, INSERT_TRANSACTION, 2, "refund-1", VALUE_DATE, VALUE_DATE, "Refund", ORDER);
 
@@ -99,7 +97,7 @@ class TransactionTablesTest {
     @Test
     void rejectsEntryOfUnknownAccount() {
         assertRejected(FOREIGN_KEY_VIOLATION, connection -> {
-            postOrder(connection, 1, ORDER);
+            postTransaction(connection, 1, ORDER);
             execute(connection, INSERT_ENTRY, 1, 1, WALLET, "DEBIT", AMOUNT, AMOUNT);
         });
     }
@@ -108,7 +106,7 @@ class TransactionTablesTest {
     void rejectsUnknownSide() {
         assertRejected(CHECK_VIOLATION, connection -> {
             openAccounts(connection);
-            postOrder(connection, 3, ORDER);
+            postTransaction(connection, 3, ORDER);
             execute(connection, INSERT_ENTRY, 3, 1, WALLET, "LEFT", AMOUNT, AMOUNT);
         });
     }
@@ -117,7 +115,7 @@ class TransactionTablesTest {
     void rejectsAmountThatIsNotPositive() {
         assertRejected(CHECK_VIOLATION, connection -> {
             openAccounts(connection);
-            postOrder(connection, 3, ORDER);
+            postTransaction(connection, 3, ORDER);
             execute(connection, INSERT_ENTRY, 3, 1, WALLET, "DEBIT", BigDecimal.ZERO, BigDecimal.ZERO);
         });
     }
@@ -126,7 +124,7 @@ class TransactionTablesTest {
     void rejectsLineNumberThatIsNotPositive() {
         assertRejected(CHECK_VIOLATION, connection -> {
             openAccounts(connection);
-            postOrder(connection, 3, ORDER);
+            postTransaction(connection, 3, ORDER);
             execute(connection, INSERT_ENTRY, 3, 0, WALLET, "DEBIT", AMOUNT, AMOUNT);
         });
     }
@@ -135,7 +133,7 @@ class TransactionTablesTest {
     void rejectsLineNumberUsedTwiceInTransaction() {
         assertRejected(UNIQUE_VIOLATION, connection -> {
             openAccounts(connection);
-            postOrder(connection, 3, ORDER);
+            postTransaction(connection, 3, ORDER);
             execute(connection, INSERT_ENTRY, 3, 1, WALLET, "DEBIT", AMOUNT, AMOUNT);
             execute(connection, INSERT_ENTRY, 3, 1, FEES, "CREDIT", AMOUNT, AMOUNT);
         });
@@ -144,11 +142,6 @@ class TransactionTablesTest {
     private static void openAccounts(Connection connection) throws SQLException {
         openAccount(connection, 1, WALLET);
         openAccount(connection, 2, FEES);
-    }
-
-    private static void postOrder(Connection connection, long position, String key) throws SQLException {
-        insertChainRecord(connection, position, TRANSACTION);
-        execute(connection, INSERT_TRANSACTION, position, key, null, VALUE_DATE, null, null);
     }
 
     private static List<BigDecimal> decimals(Connection connection, String query) throws SQLException {

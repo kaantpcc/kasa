@@ -61,3 +61,19 @@ CREATE TABLE kasa.entries (
 );
 
 CREATE INDEX entries_by_account ON kasa.entries (account_id, transaction_position, line);
+
+CREATE TABLE kasa.holds (
+    idempotency_key      text    PRIMARY KEY REFERENCES kasa.transactions (idempotency_key),
+    available_account_id text    NOT NULL REFERENCES kasa.accounts (id),
+    held_account_id      text    NOT NULL REFERENCES kasa.held_accounts (account_id),
+    amount               numeric NOT NULL CHECK (amount > 0),
+    CHECK (available_account_id <> held_account_id)
+);
+
+CREATE INDEX holds_by_account ON kasa.holds (available_account_id, held_account_id);
+
+CREATE TABLE kasa.hold_settlements (
+    hold_key   text PRIMARY KEY REFERENCES kasa.holds (idempotency_key),
+    settled_by text NOT NULL REFERENCES kasa.transactions (idempotency_key),
+    CHECK (settled_by IN (hold_key || ':capture', hold_key || ':release'))
+);

@@ -5,6 +5,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,10 +18,14 @@ final class SchemaFixture {
     static final String FOREIGN_KEY_VIOLATION = "23503";
 
     static final OffsetDateTime RECORDED_AT = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+    static final LocalDate VALUE_DATE = LocalDate.parse("2026-12-15");
     static final String INSERT_CHAIN_RECORD =
             "INSERT INTO kasa.chain_records (position, kind, recorded_at, previous_hash, hash) VALUES (?, ?, ?, ?, ?)";
     static final String INSERT_ACCOUNT = "INSERT INTO kasa.accounts "
             + "(position, id, currency, normal_balance, balance_policy, overdraft_limit) VALUES (?, ?, ?, ?, ?, ?)";
+    static final String INSERT_TRANSACTION = "INSERT INTO kasa.transactions "
+            + "(position, idempotency_key, requested_value_date, value_date, description, refund_of) "
+            + "VALUES (?, ?, ?, ?, ?, ?)";
 
     private static final DataSource DATABASE = TestDatabase.migrated();
 
@@ -54,6 +59,11 @@ final class SchemaFixture {
     static void openAccount(Connection connection, long position, String id) throws SQLException {
         insertChainRecord(connection, position, "account-opened");
         execute(connection, INSERT_ACCOUNT, position, id, "TRY", "CREDIT", "unlimited", null);
+    }
+
+    static void postTransaction(Connection connection, long position, String key) throws SQLException {
+        insertChainRecord(connection, position, "transaction");
+        execute(connection, INSERT_TRANSACTION, position, key, null, VALUE_DATE, null, null);
     }
 
     static void execute(Connection connection, String sql, Object... values) throws SQLException {
