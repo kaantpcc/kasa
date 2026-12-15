@@ -87,12 +87,18 @@ final class InMemoryStore implements ReadStore, WriteStore {
     }
 
     @Override
-    public Posting load(Transaction transaction) {
+    public Map<AccountId, AccountState> accountsOf(Transaction transaction) {
         Map<AccountId, AccountState> states = HashMap.newHashMap(transaction.entries().size());
         for (Entry entry : transaction.entries()) {
             findAccount(entry.account().id()).ifPresent(opened -> states.put(opened.account().id(), opened));
         }
-        return new Posting(transaction, states, transaction.refundOf().flatMap(this::refundLimitsOf));
+        return states;
+    }
+
+    @Override
+    public Optional<RefundChain> refundChainOf(IdempotencyKey original) {
+        return journal.postedWith(original)
+                .map(posted -> new RefundChain(posted.transaction(), journal.refundChainOf(original)));
     }
 
     @Override
@@ -128,10 +134,5 @@ final class InMemoryStore implements ReadStore, WriteStore {
     private AccountState stateOf(OpenedAccount opened) {
         Account account = opened.account();
         return new AccountState(account, opened.status(), opened.held(), journal.balanceOf(account));
-    }
-
-    private Optional<RefundLimits> refundLimitsOf(IdempotencyKey originalKey) {
-        return journal.postedWith(originalKey)
-                .map(original -> new RefundLimits(original.transaction(), journal.refundChainOf(originalKey)));
     }
 }

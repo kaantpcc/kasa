@@ -5,6 +5,14 @@ Changes that matter to users of `kasa-core`. The format follows [Keep a Changelo
 Before `1.0`, a new last number (`0.1.x`) is compatible with the version before it. A new middle number (`0.x.0`) marks
 a larger step and may change the API.
 
+## [Unreleased]
+
+### Added
+
+- `StoreLedger`, a ledger that keeps its data in a `LedgerStore`, and the storage interfaces `LedgerStore`,
+  `ReadStore` and `WriteStore` with the records they use. They are for writing a new kind of storage; a PostgreSQL
+  store is planned for 0.2. They may change before 1.0. `InMemoryLedger` is now a `StoreLedger` and works as before.
+
 ## [0.1.1] - 2026-12-15
 
 A compatible update: code written for 0.1.0 works without changes, and the same transactions get the same hashes.
@@ -25,5 +33,6 @@ A compatible update: code written for 0.1.0 works without changes, and the same 
 The first release: an in-memory double-entry ledger with idempotency keys, reversals, refunds, holds, balance policies,
 account status, statements, trial balance and a SHA-256 audit chain.
 
+[Unreleased]: https://github.com/kaantpcc/kasa/compare/v0.1.1...HEAD
 [0.1.1]: https://github.com/kaantpcc/kasa/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kaantpcc/kasa/releases/tag/v0.1.0

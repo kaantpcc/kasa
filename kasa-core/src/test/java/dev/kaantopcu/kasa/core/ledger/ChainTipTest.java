@@ -5,24 +5,26 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ChainTipTest {
 
-    private static final Instant NINE = Instant.parse("2026-12-14T09:00:00Z");
-    private static final Instant TEN = Instant.parse("2026-12-14T10:00:00Z");
-
     @Test
-    void usesCurrentTimeForFirstTransaction() {
-        assertThat(ChainTip.EMPTY.nextRecordedAt(NINE)).isEqualTo(NINE);
+    void startsEmptyChainAtGenesis() {
+        assertThat(ChainTip.EMPTY).isEqualTo(new ChainTip(Hash.GENESIS, Instant.MIN));
     }
 
     @Test
-    void usesCurrentTimeWhenClockMovedForward() {
-        assertThat(new ChainTip(Hash.GENESIS, NINE).nextRecordedAt(TEN)).isEqualTo(TEN);
+    void rejectsNullHash() {
+        assertThatThrownBy(() -> new ChainTip(null, Instant.MIN))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("hash");
     }
 
     @Test
-    void repeatsLatestTimeWhenClockMovedBackwards() {
-        assertThat(new ChainTip(Hash.GENESIS, TEN).nextRecordedAt(NINE)).isEqualTo(TEN);
+    void rejectsNullRecordedAt() {
+        assertThatThrownBy(() -> new ChainTip(Hash.GENESIS, null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("recordedAt");
     }
 }

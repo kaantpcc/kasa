@@ -12,6 +12,10 @@
  * accounts on {@link dev.kaantopcu.kasa.core.ledger.AccountAdministration}.
  * {@link dev.kaantopcu.kasa.core.ledger.Ledger} combines all three.
  *
+ * <p>{@link dev.kaantopcu.kasa.core.ledger.LedgerStore}, {@link dev.kaantopcu.kasa.core.ledger.ReadStore} and
+ * {@link dev.kaantopcu.kasa.core.ledger.WriteStore} are for writing a new kind of storage, such as a database;
+ * code that only uses a ledger does not need them.
+ *
  * <p>Business rule violations are reported with subclasses of
  * {@link dev.kaantopcu.kasa.core.ledger.LedgerException}; when one is thrown, nothing has been recorded.
  * Unless a method says otherwise, passing {@code null} to any method or constructor in this package
