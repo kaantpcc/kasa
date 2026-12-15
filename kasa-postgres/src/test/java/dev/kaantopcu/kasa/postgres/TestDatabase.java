@@ -1,5 +1,6 @@
 package dev.kaantopcu.kasa.postgres;
 
+import org.flywaydb.core.Flyway;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -10,6 +11,7 @@ final class TestDatabase {
     static final String VERSION = System.getProperty("kasa.postgres.version", "18");
 
     private static final PostgreSQLContainer POSTGRES = start();
+    private static final DataSource MIGRATED = migrate();
 
     private TestDatabase() {
     }
@@ -19,6 +21,21 @@ final class TestDatabase {
         dataSource.setUrl(POSTGRES.getJdbcUrl());
         dataSource.setUser(POSTGRES.getUsername());
         dataSource.setPassword(POSTGRES.getPassword());
+        return dataSource;
+    }
+
+    static DataSource migrated() {
+        return MIGRATED;
+    }
+
+    private static DataSource migrate() {
+        DataSource dataSource = dataSource();
+        Flyway.configure()
+                .dataSource(dataSource)
+                .schemas("kasa")
+                .locations("classpath:db/migration/kasa")
+                .load()
+                .migrate();
         return dataSource;
     }
 
