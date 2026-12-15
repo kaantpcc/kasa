@@ -10,6 +10,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 import static dev.kaantopcu.kasa.core.ledger.PostingFixture.CUSTOMER_PAYMENTS;
@@ -32,24 +34,24 @@ abstract class ReadStoreContractTest {
     private static final HoldableAccount SELLER = new HoldableAccount(SELLER_WALLET, HELD);
 
     private LedgerStore store;
+    private List<AccountOpened> openings;
 
     protected abstract LedgerStore createStore();
 
     @BeforeEach
     void createStoreWithOpenAccounts() {
         store = createStore();
-        store.write(data -> {
-            data.open(CUSTOMER_PAYMENTS);
-            data.open(SELLER_WALLET);
-            data.open(HELD);
-            data.open(OTHER_SELLER);
-        });
+        store.write(data -> openings = List.of(
+                PostingFixture.openAccount(data, CUSTOMER_PAYMENTS, NINE),
+                PostingFixture.openAccount(data, SELLER_WALLET, NINE),
+                PostingFixture.openAccount(data, HELD, NINE),
+                PostingFixture.openAccount(data, OTHER_SELLER, NINE)));
     }
 
     @Test
     void findsOpenedAccountWithItsStatusAndBalance() {
         append(moneyIn("order-1", "100.00").build(), NINE);
-        store.write(data -> data.changeStatus(SELLER_WALLET.id(), AccountStatus.FROZEN));
+        store.write(data -> PostingFixture.changeStatus(data, SELLER_WALLET.id(), AccountStatus.FROZEN, NINE));
 
         reading(data -> assertThat(data.findAccount(SELLER_WALLET.id()))
                 .contains(state(SELLER_WALLET, AccountStatus.FROZEN, "100.00")));
@@ -135,11 +137,13 @@ abstract class ReadStoreContractTest {
     }
 
     @Test
-    void readsWholeChainInPostingOrder() {
-        PostedTransaction first = append(moneyIn("order-1", "100.00").build(), NINE);
-        PostedTransaction second = append(moneyIn("order-2", "50.00").build(), TEN);
+    void readsWholeChainInRecordingOrder() {
+        List<ChainRecord> expected = new ArrayList<>(openings);
+        expected.add(append(moneyIn("order-1", "100.00").build(), NINE));
+        store.write(data -> expected.add(PostingFixture.changeStatus(data, SELLER_WALLET.id(), AccountStatus.FROZEN, TEN)));
+        expected.add(append(moneyIn("order-2", "50.00").build(), TEN));
 
-        reading(data -> assertThat(data.chain()).containsExactly(first, second));
+        reading(data -> assertThat(data.chain()).containsExactlyElementsOf(expected));
     }
 
     private void reading(Consumer<ReadStore> assertions) {

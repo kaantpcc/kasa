@@ -401,13 +401,6 @@ abstract class LedgerTimeContractTest {
     }
 
     @Test
-    void firstPostedTransactionStartsChainFromGenesis() {
-        ledger.post(sale().build());
-
-        assertThat(postedOrder(ledger).previousHash()).isEqualTo(Hash.GENESIS);
-    }
-
-    @Test
     void eachPostedTransactionCarriesHashOfPreviousOne() {
         postTwoSalesAnHourApart();
 
@@ -423,7 +416,7 @@ abstract class LedgerTimeContractTest {
         PostedTransaction posted = postedOrder(ledger);
         String content = HashChain.canonicalOfTransaction(posted.transaction(), posted.recordedAt(), posted.valueDate());
 
-        assertThat(posted.hash()).isEqualTo(HashChain.hashOf(Hash.GENESIS, content));
+        assertThat(posted.hash()).isEqualTo(HashChain.hashOf(posted.previousHash(), content));
     }
 
     @Test

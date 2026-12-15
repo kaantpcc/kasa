@@ -10,10 +10,12 @@ final class HoldFlow {
 
     private final WriteStore store;
     private final PostingFlow postings;
+    private final AccountFlow accounts;
 
-    HoldFlow(WriteStore store, PostingFlow postings) {
+    HoldFlow(WriteStore store, PostingFlow postings, AccountFlow accounts) {
         this.store = store;
         this.postings = postings;
+        this.accounts = accounts;
     }
 
     void place(Hold hold) {
@@ -22,9 +24,7 @@ final class HoldFlow {
         posting.find(held).ifPresent(opened -> HoldRules.requireEmptyWhenFirstHeld(opened, held));
         postings.recordUnlessRepeated(posting);
         store.remember(hold);
-        if (!posting.stateOf(held).held()) {
-            store.markHeld(held.id());
-        }
+        accounts.markHeldIfNew(held.id());
     }
 
     void capture(IdempotencyKey holdKey, Account destination, Money amount) {

@@ -66,6 +66,30 @@ final class PostingFixture {
         return posted;
     }
 
+    static AccountOpened openAccount(WriteStore store, Account account, Instant recordedAt) {
+        Hash previousHash = store.chainTip().hash();
+        Hash hash = HashChain.hashOf(previousHash, HashChain.canonicalOfOpening(account, recordedAt));
+        AccountOpened opened = new AccountOpened(account, recordedAt, previousHash, hash);
+        store.open(opened);
+        return opened;
+    }
+
+    static AccountStatusChanged changeStatus(WriteStore store, AccountId id, AccountStatus status, Instant recordedAt) {
+        Hash previousHash = store.chainTip().hash();
+        Hash hash = HashChain.hashOf(previousHash, HashChain.canonicalOfStatusChange(id, status, recordedAt));
+        AccountStatusChanged change = new AccountStatusChanged(id, status, recordedAt, previousHash, hash);
+        store.changeStatus(change);
+        return change;
+    }
+
+    static AccountMarkedHeld markHeld(WriteStore store, AccountId id, Instant recordedAt) {
+        Hash previousHash = store.chainTip().hash();
+        Hash hash = HashChain.hashOf(previousHash, HashChain.canonicalOfMarkingHeld(id, recordedAt));
+        AccountMarkedHeld marked = new AccountMarkedHeld(id, recordedAt, previousHash, hash);
+        store.markHeld(marked);
+        return marked;
+    }
+
     static Account account(String id, Side normalBalance, BalancePolicy balancePolicy) {
         return new Account(new AccountId(id), Currency.getInstance("TRY"), normalBalance, balancePolicy);
     }
