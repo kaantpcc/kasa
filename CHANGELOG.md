@@ -13,6 +13,19 @@ a larger step and may change the API.
   `ReadStore` and `WriteStore` with the records they use. They are for writing a new kind of storage; a PostgreSQL
   store is planned for 0.2. They may change before 1.0. `InMemoryLedger` is now a `StoreLedger` and works as before.
 
+### Changed
+
+- Recording times keep only microseconds, as PostgreSQL does, so a transaction read back from a database has the
+  same hash.
+- The content hashed for each transaction now starts with its kind, so that account changes can join the hash
+  chain without being mistaken for transactions. The same transaction gets a different hash than in 0.1.
+- The hash chain also holds changes to accounts: each opening with the whole definition, including the balance
+  policy, each status change and each account becoming a held account. `verifyChain()` finds them changed, removed or
+  reordered, as it does for transactions. Opening an account that is already open or setting the status it already
+  has adds nothing to the chain.
+- **Breaking:** `verifyChain()` returns the first broken record, a `ChainRecord`, instead of the idempotency key of a
+  transaction, because records in the chain are not only transactions. `ReadStore.chain()` returns `ChainRecord`s.
+
 ## [0.1.1] - 2026-12-15
 
 A compatible update: code written for 0.1.0 works without changes, and the same transactions get the same hashes.

@@ -49,6 +49,15 @@ abstract class LedgerTimeContractTest {
     }
 
     @Test
+    void stampsTransactionWithClockTimeToMicrosecond() {
+        Ledger nanosecondLedger = openedLedger(new AdjustableClock(START.plusNanos(123_456_789), ZoneOffset.UTC));
+
+        nanosecondLedger.post(sale().build());
+
+        assertThat(postedOrder(nanosecondLedger).recordedAt()).isEqualTo(START.plusNanos(123_456_000));
+    }
+
+    @Test
     void keepsPostedTransactionContent() {
         Transaction sale = sale().description("Order 1 payment").build();
 
@@ -392,13 +401,6 @@ abstract class LedgerTimeContractTest {
     }
 
     @Test
-    void firstPostedTransactionStartsChainFromGenesis() {
-        ledger.post(sale().build());
-
-        assertThat(postedOrder(ledger).previousHash()).isEqualTo(Hash.GENESIS);
-    }
-
-    @Test
     void eachPostedTransactionCarriesHashOfPreviousOne() {
         postTwoSalesAnHourApart();
 
@@ -412,9 +414,9 @@ abstract class LedgerTimeContractTest {
         ledger.post(sale().description("Order 1 payment").build());
 
         PostedTransaction posted = postedOrder(ledger);
-        String content = HashChain.canonicalOf(posted.transaction(), posted.recordedAt(), posted.valueDate());
+        String content = HashChain.canonicalOfTransaction(posted.transaction(), posted.recordedAt(), posted.valueDate());
 
-        assertThat(posted.hash()).isEqualTo(HashChain.hashOf(Hash.GENESIS, content));
+        assertThat(posted.hash()).isEqualTo(HashChain.hashOf(posted.previousHash(), content));
     }
 
     @Test

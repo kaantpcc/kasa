@@ -24,8 +24,8 @@ import java.util.Optional;
  *
  * <p><b>Time:</b> the ledger stamps each transaction with the {@link Clock} it was created with. Pass
  * {@code Clock.systemUTC()} in production and a fixed clock in tests. If the clock moves backwards, the
- * ledger reuses the last recorded time, so recording times never go backwards. A transaction without a
- * value date gets the recording date in the clock's time zone.
+ * ledger reuses the last recorded time, so recording times never go backwards. Recording times keep only
+ * microseconds. A transaction without a value date gets the recording date in the clock's time zone.
  *
  * <p>This class may change before version 1.0.
  */
@@ -48,31 +48,31 @@ public sealed class StoreLedger implements Ledger permits InMemoryLedger {
     @Override
     public void open(Account account) {
         Objects.requireNonNull(account, "account");
-        store.write(data -> new AccountFlow(data).open(account));
+        store.write(data -> accountsIn(data).open(account));
     }
 
     @Override
     public void openHoldable(HoldableAccount account) {
         Objects.requireNonNull(account, "account");
-        store.write(data -> new AccountFlow(data).openHoldable(account));
+        store.write(data -> accountsIn(data).openHoldable(account));
     }
 
     @Override
     public void freeze(Account account) {
         Objects.requireNonNull(account, "account");
-        store.write(data -> new AccountFlow(data).changeStatus(account, AccountStatus.FROZEN));
+        store.write(data -> accountsIn(data).changeStatus(account, AccountStatus.FROZEN));
     }
 
     @Override
     public void unfreeze(Account account) {
         Objects.requireNonNull(account, "account");
-        store.write(data -> new AccountFlow(data).changeStatus(account, AccountStatus.OPEN));
+        store.write(data -> accountsIn(data).changeStatus(account, AccountStatus.OPEN));
     }
 
     @Override
     public void close(Account account) {
         Objects.requireNonNull(account, "account");
-        store.write(data -> new AccountFlow(data).close(account));
+        store.write(data -> accountsIn(data).close(account));
     }
 
     @Override
@@ -174,8 +174,12 @@ public sealed class StoreLedger implements Ledger permits InMemoryLedger {
     }
 
     @Override
-    public Optional<IdempotencyKey> verifyChain() {
+    public Optional<ChainRecord> verifyChain() {
         return store.read(data -> new LedgerQueries(data).verifyChain());
+    }
+
+    private AccountFlow accountsIn(WriteStore data) {
+        return new AccountFlow(data, clock);
     }
 
     private PostingFlow postingsIn(WriteStore data) {
@@ -183,6 +187,6 @@ public sealed class StoreLedger implements Ledger permits InMemoryLedger {
     }
 
     private HoldFlow holdsIn(WriteStore data) {
-        return new HoldFlow(data, postingsIn(data));
+        return new HoldFlow(data, postingsIn(data), accountsIn(data));
     }
 }

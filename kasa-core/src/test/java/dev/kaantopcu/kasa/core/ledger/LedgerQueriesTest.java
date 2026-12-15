@@ -17,9 +17,10 @@ class LedgerQueriesTest {
     void reportsFirstStoredTransactionWhoseHashDoesNotMatch() {
         InMemoryStore store = new InMemoryStore();
         PostedTransaction intact = PostingFixture.append(store, moneyIn("order-1", "100.00").build(), RECORDED_AT);
-        Transaction tampered = moneyIn("order-2", "50.00").build();
-        store.append(new PostedTransaction(tampered, RECORDED_AT, VALUE_DATE, intact.hash(), Hash.GENESIS));
+        PostedTransaction tampered = new PostedTransaction(moneyIn("order-2", "50.00").build(), RECORDED_AT, VALUE_DATE,
+                intact.hash(), Hash.GENESIS);
+        store.append(tampered);
 
-        assertThat(new LedgerQueries(store).verifyChain()).contains(new IdempotencyKey("order-2"));
+        assertThat(new LedgerQueries(store).verifyChain()).contains(tampered);
     }
 }

@@ -70,7 +70,7 @@ final class LedgerQueries {
         return new TrialBalance(store.totalsBefore(asOf));
     }
 
-    Optional<IdempotencyKey> verifyChain() {
+    Optional<ChainRecord> verifyChain() {
         return HashChain.firstBrokenLink(store.chain());
     }
 

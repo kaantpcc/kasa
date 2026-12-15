@@ -2,7 +2,6 @@ package dev.kaantopcu.kasa.core.ledger;
 
 import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.AccountId;
-import dev.kaantopcu.kasa.core.account.AccountStatus;
 import dev.kaantopcu.kasa.core.account.HoldableAccount;
 import dev.kaantopcu.kasa.core.money.Money;
 
@@ -20,6 +19,7 @@ final class InMemoryStore implements ReadStore, WriteStore {
     private final AccountRegistry accounts = new AccountRegistry();
     private final Journal journal = new Journal();
     private final HoldBook holds = new HoldBook();
+    private final ChainLog chainLog = new ChainLog();
 
     @Override
     public Optional<AccountState> findAccount(AccountId id) {
@@ -62,23 +62,26 @@ final class InMemoryStore implements ReadStore, WriteStore {
     }
 
     @Override
-    public Iterable<PostedTransaction> chain() {
-        return journal.postedInOrder();
+    public Iterable<ChainRecord> chain() {
+        return chainLog.records();
     }
 
     @Override
-    public void open(Account account) {
-        accounts.open(account);
+    public void open(AccountOpened opened) {
+        accounts.open(opened.account());
+        chainLog.add(opened);
     }
 
     @Override
-    public void changeStatus(AccountId id, AccountStatus status) {
-        accounts.changeStatus(id, status);
+    public void changeStatus(AccountStatusChanged change) {
+        accounts.changeStatus(change.accountId(), change.status());
+        chainLog.add(change);
     }
 
     @Override
-    public void markHeld(AccountId id) {
-        accounts.markHeld(id);
+    public void markHeld(AccountMarkedHeld marked) {
+        accounts.markHeld(marked.accountId());
+        chainLog.add(marked);
     }
 
     @Override
@@ -108,12 +111,13 @@ final class InMemoryStore implements ReadStore, WriteStore {
 
     @Override
     public ChainTip chainTip() {
-        return journal.tip();
+        return chainLog.tip();
     }
 
     @Override
     public void append(PostedTransaction posted) {
         journal.append(posted);
+        chainLog.add(posted);
     }
 
     @Override

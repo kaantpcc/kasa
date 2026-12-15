@@ -3,6 +3,7 @@ package dev.kaantopcu.kasa.core.ledger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 final class PostingFlow {
@@ -53,15 +54,16 @@ final class PostingFlow {
         ChainTip tip = store.chainTip();
         Instant recordedAt = nextRecordedAt(tip, clock.instant());
         LocalDate valueDate = transaction.valueDate().orElse(LocalDate.ofInstant(recordedAt, clock.getZone()));
-        Hash hash = HashChain.hashOf(tip.hash(), HashChain.canonicalOf(transaction, recordedAt, valueDate));
+        Hash hash = HashChain.hashOf(tip.hash(), HashChain.canonicalOfTransaction(transaction, recordedAt, valueDate));
         return new PostedTransaction(transaction, recordedAt, valueDate, tip.hash(), hash);
     }
 
     // Recording times never go backwards, even when the clock does.
     static Instant nextRecordedAt(ChainTip tip, Instant now) {
-        if (now.isBefore(tip.recordedAt())) {
+        Instant current = now.truncatedTo(ChronoUnit.MICROS);
+        if (current.isBefore(tip.recordedAt())) {
             return tip.recordedAt();
         }
-        return now;
+        return current;
     }
 }

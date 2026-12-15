@@ -88,9 +88,9 @@ public interface ReadStore {
     Optional<PostedTransaction> findPosted(IdempotencyKey key);
 
     /**
-     * Returns every recorded transaction, in the order they were recorded.
+     * Returns every record of the hash chain, in the order they were recorded.
      *
-     * @return the transactions; the first one's previous hash is {@link Hash#GENESIS}
+     * @return the records; the first one's previous hash is {@link Hash#GENESIS}
      */
-    Iterable<PostedTransaction> chain();
+    Iterable<ChainRecord> chain();
 }

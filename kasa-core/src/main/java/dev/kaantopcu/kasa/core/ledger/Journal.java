@@ -8,7 +8,6 @@ import dev.kaantopcu.kasa.core.money.Money;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -19,14 +18,12 @@ import java.util.Optional;
 final class Journal {
 
     private final Map<IdempotencyKey, PostedTransaction> postedByKey = new HashMap<>();
-    private final List<PostedTransaction> postedInOrder = new ArrayList<>();
     private final Map<AccountId, AccountHistory> historiesByAccount = new HashMap<>();
     private final Map<IdempotencyKey, List<PostedTransaction>> refundsByOriginal = new HashMap<>();
 
     void append(PostedTransaction posted) {
         Transaction transaction = posted.transaction();
         postedByKey.put(transaction.idempotencyKey(), posted);
-        postedInOrder.add(posted);
         transaction.refundOf().ifPresent(originalKey ->
                 refundsByOriginal.computeIfAbsent(originalKey, key -> new ArrayList<>()).add(posted));
         for (Entry entry : transaction.entries()) {
@@ -50,18 +47,6 @@ final class Journal {
             }
         }
         return List.copyOf(chain);
-    }
-
-    ChainTip tip() {
-        if (postedInOrder.isEmpty()) {
-            return ChainTip.EMPTY;
-        }
-        PostedTransaction latest = postedInOrder.getLast();
-        return new ChainTip(latest.hash(), latest.recordedAt());
-    }
-
-    List<PostedTransaction> postedInOrder() {
-        return Collections.unmodifiableList(postedInOrder);
     }
 
     Money balanceOf(Account account) {

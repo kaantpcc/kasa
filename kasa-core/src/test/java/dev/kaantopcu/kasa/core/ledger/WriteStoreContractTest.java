@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 abstract class WriteStoreContractTest {
 
     private static final Instant RECORDED_AT = Instant.parse("2026-12-14T09:00:00Z");
+    private static final Instant LATER = Instant.parse("2026-12-14T10:00:00Z");
     private static final Account HELD = account("seller:42:held", Side.CREDIT, BalancePolicy.nonNegative());
     private static final Hold HOLD = holdOf("payout-1-hold");
 
@@ -36,14 +37,14 @@ abstract class WriteStoreContractTest {
     @BeforeEach
     void createStoreWithOpenAccounts() {
         store = createStore();
-        store.open(CUSTOMER_PAYMENTS);
-        store.open(SELLER_WALLET);
+        PostingFixture.openAccount(store, CUSTOMER_PAYMENTS, RECORDED_AT);
+        PostingFixture.openAccount(store, SELLER_WALLET, RECORDED_AT);
     }
 
     @Test
     void findsOpenedAccountWithItsStatusAndBalance() {
         append(moneyIn("order-1", "100.00").build());
-        store.changeStatus(SELLER_WALLET.id(), AccountStatus.FROZEN);
+        PostingFixture.changeStatus(store, SELLER_WALLET.id(), AccountStatus.FROZEN, RECORDED_AT);
 
         assertThat(store.findAccount(SELLER_WALLET.id()))
                 .contains(state(SELLER_WALLET, AccountStatus.FROZEN, "100.00"));
@@ -55,20 +56,10 @@ abstract class WriteStoreContractTest {
     }
 
     @Test
-    void keepsStatusWhenAccountIsOpenedAgain() {
-        store.changeStatus(SELLER_WALLET.id(), AccountStatus.FROZEN);
-
-        store.open(SELLER_WALLET);
-
-        assertThat(store.findAccount(SELLER_WALLET.id()))
-                .contains(state(SELLER_WALLET, AccountStatus.FROZEN, "0.00"));
-    }
-
-    @Test
     void remembersThatAccountIsHeld() {
-        store.open(HELD);
+        PostingFixture.openAccount(store, HELD, RECORDED_AT);
 
-        store.markHeld(HELD.id());
+        PostingFixture.markHeld(store, HELD.id(), RECORDED_AT);
 
         assertThat(store.findAccount(HELD.id())).contains(held(HELD, "0.00"));
     }
@@ -115,7 +106,30 @@ abstract class WriteStoreContractTest {
 
     @Test
     void startsWithEmptyChainTip() {
-        assertThat(store.chainTip()).isEqualTo(ChainTip.EMPTY);
+        assertThat(createStore().chainTip()).isEqualTo(ChainTip.EMPTY);
+    }
+
+    @Test
+    void movesChainTipToLatestOpening() {
+        AccountOpened opened = PostingFixture.openAccount(store, HELD, LATER);
+
+        assertThat(store.chainTip()).isEqualTo(new ChainTip(opened.hash(), LATER));
+    }
+
+    @Test
+    void movesChainTipToLatestStatusChange() {
+        AccountStatusChanged change = PostingFixture.changeStatus(store, SELLER_WALLET.id(), AccountStatus.FROZEN, LATER);
+
+        assertThat(store.chainTip()).isEqualTo(new ChainTip(change.hash(), LATER));
+    }
+
+    @Test
+    void movesChainTipToLatestMarkingHeld() {
+        PostingFixture.openAccount(store, HELD, RECORDED_AT);
+
+        AccountMarkedHeld marked = PostingFixture.markHeld(store, HELD.id(), LATER);
+
+        assertThat(store.chainTip()).isEqualTo(new ChainTip(marked.hash(), LATER));
     }
 
     @Test

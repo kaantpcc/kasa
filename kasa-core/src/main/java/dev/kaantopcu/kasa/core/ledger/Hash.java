@@ -5,8 +5,8 @@ import java.util.Objects;
 /**
  * A SHA-256 hash in the ledger's audit chain, as 64 lowercase hexadecimal characters.
  *
- * <p>Each posted transaction's hash covers its content and the hash of the transaction before it, so
- * changing any recorded transaction breaks every link after it. See {@link LedgerReader#verifyChain()}.
+ * <p>The hash of each {@link ChainRecord} covers its content and the hash of the record before it, so changing any
+ * record breaks every link after it. See {@link LedgerReader#verifyChain()}.
  *
  * @param value the 64 lowercase hexadecimal characters
  */

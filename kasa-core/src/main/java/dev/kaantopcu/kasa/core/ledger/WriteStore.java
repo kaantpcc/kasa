@@ -1,6 +1,5 @@
 package dev.kaantopcu.kasa.core.ledger;
 
-import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.AccountId;
 import dev.kaantopcu.kasa.core.account.AccountStatus;
 
@@ -25,27 +24,29 @@ public interface WriteStore {
     Optional<AccountState> findAccount(AccountId id);
 
     /**
-     * Saves a newly opened account with status {@link AccountStatus#OPEN}. If the account is already saved,
-     * nothing changes.
+     * Saves a newly opened account with status {@link AccountStatus#OPEN} and adds its opening to the hash chain,
+     * so that the opening becomes the new tip of the chain. The ledger calls this only for an account that is not
+     * saved yet.
      *
-     * @param account the account
+     * @param opened the opening that the ledger has stamped
      */
-    void open(Account account);
+    void open(AccountOpened opened);
 
     /**
-     * Changes the status of an opened account.
+     * Changes the status of an opened account and adds the change to the hash chain, so that the change becomes
+     * the new tip of the chain.
      *
-     * @param id     the account id
-     * @param status the new status
+     * @param change the status change that the ledger has stamped
      */
-    void changeStatus(AccountId id, AccountStatus status);
+    void changeStatus(AccountStatusChanged change);
 
     /**
-     * Remembers that an opened account is the held account of a holdable account.
+     * Remembers that an opened account is the held account of a holdable account and adds this to the hash chain,
+     * so that it becomes the new tip of the chain.
      *
-     * @param id the account id
+     * @param marked the change that the ledger has stamped
      */
-    void markHeld(AccountId id);
+    void markHeld(AccountMarkedHeld marked);
 
     /**
      * Counts the active holds whose money comes from an account.
@@ -80,7 +81,7 @@ public interface WriteStore {
     Optional<PostedTransaction> findPosted(IdempotencyKey key);
 
     /**
-     * Returns the hash and recording time of the latest recorded transaction.
+     * Returns the hash and recording time of the latest record in the hash chain.
      *
      * @return the tip of the chain, or {@link ChainTip#EMPTY} if nothing was recorded
      */
