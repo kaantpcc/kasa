@@ -16,7 +16,10 @@ final class SchemaFixture {
     static final String UNIQUE_VIOLATION = "23505";
     static final String FOREIGN_KEY_VIOLATION = "23503";
 
-    private static final OffsetDateTime RECORDED_AT = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+    static final OffsetDateTime RECORDED_AT = OffsetDateTime.parse("2026-12-15T10:00:00Z");
+    static final String INSERT_CHAIN_RECORD =
+            "INSERT INTO kasa.chain_records (position, kind, recorded_at, previous_hash, hash) VALUES (?, ?, ?, ?, ?)";
+
     private static final DataSource DATABASE = TestDatabase.migrated();
 
     private SchemaFixture() {
@@ -43,14 +46,7 @@ final class SchemaFixture {
     }
 
     static void insertChainRecord(Connection connection, long position, String kind) throws SQLException {
-        insertChainRecord(connection, position, kind, hashAt(position - 1), hashAt(position));
-    }
-
-    static void insertChainRecord(Connection connection, long position, String kind, String previousHash, String hash)
-            throws SQLException {
-        execute(connection,
-                "INSERT INTO kasa.chain_records (position, kind, recorded_at, previous_hash, hash) VALUES (?, ?, ?, ?, ?)",
-                position, kind, RECORDED_AT, previousHash, hash);
+        execute(connection, INSERT_CHAIN_RECORD, position, kind, RECORDED_AT, hashAt(position - 1), hashAt(position));
     }
 
     static void execute(Connection connection, String sql, Object... values) throws SQLException {
@@ -62,8 +58,8 @@ final class SchemaFixture {
         }
     }
 
-    static long count(Connection connection, String table) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement("SELECT count(*) FROM kasa." + table);
+    static long count(Connection connection, String query) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(query);
              ResultSet result = statement.executeQuery()) {
             result.next();
             return result.getLong(1);

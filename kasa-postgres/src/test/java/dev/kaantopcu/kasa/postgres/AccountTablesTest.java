@@ -34,32 +34,47 @@ class AccountTablesTest {
     @Test
     void acceptsAccountsWithEveryBalancePolicy() throws SQLException {
         inRolledBackTransaction(connection -> {
-            openAccount(connection, 1, "unlimited", null);
-            openAccount(connection, 2, "non-negative", null);
-            openAccount(connection, 3, "overdraft", LIMIT);
+            insertChainRecord(connection, 1, OPENED);
+            insertChainRecord(connection, 2, OPENED);
+            insertChainRecord(connection, 3, OPENED);
+            execute(connection, INSERT_ACCOUNT, 1, "fees", "TRY", "CREDIT", "unlimited", null);
+            execute(connection, INSERT_ACCOUNT, 2, "seller:42:wallet", "TRY", "CREDIT", "non-negative", null);
+            execute(connection, INSERT_ACCOUNT, 3, "seller:43:wallet", "TRY", "CREDIT", "overdraft", LIMIT);
 
-            assertThat(count(connection, "accounts")).isEqualTo(3);
+            assertThat(count(connection, "SELECT count(*) FROM kasa.accounts")).isEqualTo(3);
         });
     }
 
     @Test
     void rejectsOverdraftWithoutLimit() {
-        assertRejected(CHECK_VIOLATION, connection -> openAccount(connection, 1, "overdraft", null));
+        assertRejected(CHECK_VIOLATION, connection -> {
+            insertChainRecord(connection, 1, OPENED);
+            execute(connection, INSERT_ACCOUNT, 1, WALLET, "TRY", "CREDIT", "overdraft", null);
+        });
     }
 
     @Test
     void rejectsLimitWithoutOverdraft() {
-        assertRejected(CHECK_VIOLATION, connection -> openAccount(connection, 1, "unlimited", LIMIT));
+        assertRejected(CHECK_VIOLATION, connection -> {
+            insertChainRecord(connection, 1, OPENED);
+            execute(connection, INSERT_ACCOUNT, 1, WALLET, "TRY", "CREDIT", "unlimited", LIMIT);
+        });
     }
 
     @Test
     void rejectsLimitThatIsNotPositive() {
-        assertRejected(CHECK_VIOLATION, connection -> openAccount(connection, 1, "overdraft", BigDecimal.ZERO));
+        assertRejected(CHECK_VIOLATION, connection -> {
+            insertChainRecord(connection, 1, OPENED);
+            execute(connection, INSERT_ACCOUNT, 1, WALLET, "TRY", "CREDIT", "overdraft", BigDecimal.ZERO);
+        });
     }
 
     @Test
     void rejectsUnknownBalancePolicy() {
-        assertRejected(CHECK_VIOLATION, connection -> openAccount(connection, 1, "credit-line", null));
+        assertRejected(CHECK_VIOLATION, connection -> {
+            insertChainRecord(connection, 1, OPENED);
+            execute(connection, INSERT_ACCOUNT, 1, WALLET, "TRY", "CREDIT", "credit-line", null);
+        });
     }
 
     @Test
@@ -107,7 +122,7 @@ class AccountTablesTest {
             changeStatus(connection, 2, "FROZEN");
             changeStatus(connection, 3, "OPEN");
 
-            assertThat(count(connection, "account_status_changes")).isEqualTo(2);
+            assertThat(count(connection, "SELECT count(*) FROM kasa.account_status_changes")).isEqualTo(2);
         });
     }
 
@@ -138,7 +153,7 @@ class AccountTablesTest {
             openWallet(connection, 1);
             markHeld(connection, 2);
 
-            assertThat(count(connection, "held_accounts")).isEqualTo(1);
+            assertThat(count(connection, "SELECT count(*) FROM kasa.held_accounts")).isEqualTo(1);
         });
     }
 
@@ -167,12 +182,6 @@ class AccountTablesTest {
     private static void openWallet(Connection connection, long position) throws SQLException {
         insertChainRecord(connection, position, OPENED);
         execute(connection, INSERT_ACCOUNT, position, WALLET, "TRY", "CREDIT", "unlimited", null);
-    }
-
-    private static void openAccount(Connection connection, long position, String policy, BigDecimal limit)
-            throws SQLException {
-        insertChainRecord(connection, position, OPENED);
-        execute(connection, INSERT_ACCOUNT, position, "account-" + position, "TRY", "CREDIT", policy, limit);
     }
 
     private static void changeStatus(Connection connection, long position, String status) throws SQLException {

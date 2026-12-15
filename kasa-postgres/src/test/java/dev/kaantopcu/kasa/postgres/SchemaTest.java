@@ -10,8 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.CHECK_VIOLATION;
+import static dev.kaantopcu.kasa.postgres.SchemaFixture.INSERT_CHAIN_RECORD;
+import static dev.kaantopcu.kasa.postgres.SchemaFixture.RECORDED_AT;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.UNIQUE_VIOLATION;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.assertRejected;
+import static dev.kaantopcu.kasa.postgres.SchemaFixture.execute;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.hashAt;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.inRolledBackTransaction;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.insertChainRecord;
@@ -35,14 +38,14 @@ class SchemaTest {
     @Test
     void rejectsHashThatIsNotLowercaseHex() {
         assertRejected(CHECK_VIOLATION, connection ->
-                insertChainRecord(connection, 1, OPENED, hashAt(0), "A".repeat(64)));
+                execute(connection, INSERT_CHAIN_RECORD, 1, OPENED, RECORDED_AT, hashAt(0), "A".repeat(64)));
     }
 
     @Test
     void rejectsSecondRecordLinkedToSamePreviousRecord() {
         assertRejected(UNIQUE_VIOLATION, connection -> {
-            insertChainRecord(connection, 1, OPENED, hashAt(0), hashAt(1));
-            insertChainRecord(connection, 2, OPENED, hashAt(0), hashAt(2));
+            execute(connection, INSERT_CHAIN_RECORD, 1, OPENED, RECORDED_AT, hashAt(0), hashAt(1));
+            execute(connection, INSERT_CHAIN_RECORD, 2, OPENED, RECORDED_AT, hashAt(0), hashAt(2));
         });
     }
 

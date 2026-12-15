@@ -3,8 +3,8 @@ CREATE TABLE kasa.chain_records (
     kind          text        NOT NULL CHECK (kind IN ('transaction', 'account-opened', 'account-status-changed',
                                                        'account-marked-held')),
     recorded_at   timestamptz NOT NULL,
-    previous_hash char(64)    NOT NULL UNIQUE CHECK (previous_hash ~ '^[0-9a-f]{64}$'),
-    hash          char(64)    NOT NULL UNIQUE CHECK (hash ~ '^[0-9a-f]{64}$'),
+    previous_hash text        NOT NULL UNIQUE CHECK (previous_hash ~ '^[0-9a-f]{64}$'),
+    hash          text        NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
     UNIQUE (position, kind)
 );
 
@@ -12,7 +12,7 @@ CREATE TABLE kasa.accounts (
     position        bigint  PRIMARY KEY,
     kind            text    NOT NULL GENERATED ALWAYS AS ('account-opened') STORED,
     id              text    NOT NULL UNIQUE,
-    currency        char(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    currency        text    NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
     normal_balance  text    NOT NULL CHECK (normal_balance IN ('DEBIT', 'CREDIT')),
     balance_policy  text    NOT NULL CHECK (balance_policy IN ('unlimited', 'non-negative', 'overdraft')),
     overdraft_limit numeric CHECK (overdraft_limit > 0),
