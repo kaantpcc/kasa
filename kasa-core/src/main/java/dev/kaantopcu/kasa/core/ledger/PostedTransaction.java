@@ -21,7 +21,7 @@ public record PostedTransaction(Transaction transaction,
                                 Instant recordedAt,
                                 LocalDate valueDate,
                                 Hash previousHash,
-                                Hash hash) {
+                                Hash hash) implements ChainRecord {
 
     /**
      * Creates a posted transaction.
