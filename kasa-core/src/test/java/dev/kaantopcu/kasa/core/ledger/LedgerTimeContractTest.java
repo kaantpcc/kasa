@@ -49,6 +49,15 @@ abstract class LedgerTimeContractTest {
     }
 
     @Test
+    void stampsTransactionWithClockTimeToMicrosecond() {
+        Ledger nanosecondLedger = openedLedger(new AdjustableClock(START.plusNanos(123_456_789), ZoneOffset.UTC));
+
+        nanosecondLedger.post(sale().build());
+
+        assertThat(postedOrder(nanosecondLedger).recordedAt()).isEqualTo(START.plusNanos(123_456_000));
+    }
+
+    @Test
     void keepsPostedTransactionContent() {
         Transaction sale = sale().description("Order 1 payment").build();
 

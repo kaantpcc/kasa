@@ -3,6 +3,7 @@ package dev.kaantopcu.kasa.core.ledger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
 final class PostingFlow {
@@ -57,11 +58,13 @@ final class PostingFlow {
         return new PostedTransaction(transaction, recordedAt, valueDate, tip.hash(), hash);
     }
 
-    // Recording times never go backwards, even when the clock does.
+    // Recording times never go backwards, even when the clock does. They keep only microseconds, as databases do,
+    // so a record read back from a database has the same hash.
     static Instant nextRecordedAt(ChainTip tip, Instant now) {
-        if (now.isBefore(tip.recordedAt())) {
+        Instant current = now.truncatedTo(ChronoUnit.MICROS);
+        if (current.isBefore(tip.recordedAt())) {
             return tip.recordedAt();
         }
-        return now;
+        return current;
     }
 }

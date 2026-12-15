@@ -25,4 +25,19 @@ class PostingFlowTest {
     void repeatsLatestTimeWhenClockMovedBackwards() {
         assertThat(PostingFlow.nextRecordedAt(new ChainTip(Hash.GENESIS, TEN), NINE)).isEqualTo(TEN);
     }
+
+    @Test
+    void cutsCurrentTimeToMicroseconds() {
+        Instant now = Instant.parse("2026-12-14T10:00:00.123456789Z");
+
+        assertThat(PostingFlow.nextRecordedAt(ChainTip.EMPTY, now)).isEqualTo("2026-12-14T10:00:00.123456Z");
+    }
+
+    @Test
+    void repeatsLatestTimeWhenClockMovedWithinSameMicrosecond() {
+        Instant latest = Instant.parse("2026-12-14T10:00:00.123456Z");
+        Instant now = Instant.parse("2026-12-14T10:00:00.123456999Z");
+
+        assertThat(PostingFlow.nextRecordedAt(new ChainTip(Hash.GENESIS, latest), now)).isEqualTo(latest);
+    }
 }

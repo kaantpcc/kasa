@@ -15,7 +15,7 @@ public sealed interface ChainRecord permits PostedTransaction, AccountOpened, Ac
     /**
      * Returns when the ledger recorded this.
      *
-     * @return the recording time; never earlier than that of the record before it
+     * @return the recording time, to the microsecond; never earlier than that of the record before it
      */
     Instant recordedAt();
 

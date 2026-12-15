@@ -24,8 +24,8 @@ import java.util.Optional;
  *
  * <p><b>Time:</b> the ledger stamps each transaction with the {@link Clock} it was created with. Pass
  * {@code Clock.systemUTC()} in production and a fixed clock in tests. If the clock moves backwards, the
- * ledger reuses the last recorded time, so recording times never go backwards. A transaction without a
- * value date gets the recording date in the clock's time zone.
+ * ledger reuses the last recorded time, so recording times never go backwards. Recording times keep only
+ * microseconds. A transaction without a value date gets the recording date in the clock's time zone.
  *
  * <p>This class may change before version 1.0.
  */
