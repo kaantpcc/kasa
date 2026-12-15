@@ -6,7 +6,8 @@ import java.time.Instant;
  * Something the ledger recorded in its hash chain: a transaction or a change to an account.
  *
  * <p>Every record links to the one recorded before it through {@link #previousHash()}, and recording times never
- * go backwards along the chain.
+ * go backwards along the chain. Changing, removing or reordering a record breaks the chain, and
+ * {@link LedgerReader#verifyChain()} finds it.
  *
  * <p>Instances are created by the ledger. A {@link LedgerStore} saves them and gives them back unchanged.
  */

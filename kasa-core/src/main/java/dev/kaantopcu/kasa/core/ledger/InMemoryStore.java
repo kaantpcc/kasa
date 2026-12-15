@@ -62,8 +62,8 @@ final class InMemoryStore implements ReadStore, WriteStore {
     }
 
     @Override
-    public Iterable<PostedTransaction> chain() {
-        return journal.postedInOrder();
+    public Iterable<ChainRecord> chain() {
+        return Collections.unmodifiableList(journal.postedInOrder());
     }
 
     @Override

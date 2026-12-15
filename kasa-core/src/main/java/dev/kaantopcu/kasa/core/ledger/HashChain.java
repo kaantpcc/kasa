@@ -81,20 +81,30 @@ final class HashChain {
         return new Hash(HexFormat.of().formatHex(digest.digest()));
     }
 
-    static Optional<IdempotencyKey> firstBrokenLink(Iterable<PostedTransaction> chain) {
+    static Optional<ChainRecord> firstBrokenLink(Iterable<? extends ChainRecord> chain) {
         Hash expectedPrevious = Hash.GENESIS;
-        for (PostedTransaction posted : chain) {
-            if (!posted.previousHash().equals(expectedPrevious) || !posted.hash().equals(recomputedHashOf(posted))) {
-                return Optional.of(posted.transaction().idempotencyKey());
+        for (ChainRecord chainRecord : chain) {
+            if (!chainRecord.previousHash().equals(expectedPrevious) || !chainRecord.hash().equals(recomputedHashOf(chainRecord))) {
+                return Optional.of(chainRecord);
             }
-            expectedPrevious = posted.hash();
+            expectedPrevious = chainRecord.hash();
         }
         return Optional.empty();
     }
 
-    private static Hash recomputedHashOf(PostedTransaction posted) {
-        return hashOf(posted.previousHash(),
-                canonicalOfTransaction(posted.transaction(), posted.recordedAt(), posted.valueDate()));
+    private static Hash recomputedHashOf(ChainRecord chainRecord) {
+        return hashOf(chainRecord.previousHash(), canonicalOf(chainRecord));
+    }
+
+    private static String canonicalOf(ChainRecord chainRecord) {
+        return switch (chainRecord) {
+            case PostedTransaction posted ->
+                    canonicalOfTransaction(posted.transaction(), posted.recordedAt(), posted.valueDate());
+            case AccountOpened opened -> canonicalOfOpening(opened.account(), opened.recordedAt());
+            case AccountStatusChanged changed ->
+                    canonicalOfStatusChange(changed.accountId(), changed.status(), changed.recordedAt());
+            case AccountMarkedHeld marked -> canonicalOfMarkingHeld(marked.accountId(), marked.recordedAt());
+        };
     }
 
     private static void append(StringBuilder canonical, String value) {

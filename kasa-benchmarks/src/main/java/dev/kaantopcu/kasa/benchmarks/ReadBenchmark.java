@@ -1,8 +1,8 @@
 package dev.kaantopcu.kasa.benchmarks;
 
 import dev.kaantopcu.kasa.core.account.Account;
+import dev.kaantopcu.kasa.core.ledger.ChainRecord;
 import dev.kaantopcu.kasa.core.ledger.Entry;
-import dev.kaantopcu.kasa.core.ledger.IdempotencyKey;
 import dev.kaantopcu.kasa.core.ledger.Ledger;
 import dev.kaantopcu.kasa.core.money.Money;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -61,7 +61,7 @@ public class ReadBenchmark {
     }
 
     @Benchmark
-    public Optional<IdempotencyKey> verifyChain() {
+    public Optional<ChainRecord> verifyChain() {
         return ledger.verifyChain();
     }
 }

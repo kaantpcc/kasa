@@ -190,7 +190,7 @@ class HashChainTest {
 
         List<PostedTransaction> tamperedChain = List.of(chain.get(0), tampered, chain.get(2));
 
-        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(new IdempotencyKey("order-2"));
+        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(tampered);
     }
 
     @Test
@@ -203,7 +203,7 @@ class HashChainTest {
 
         List<PostedTransaction> tamperedChain = List.of(chain.get(0), rehashed, chain.get(2));
 
-        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(new IdempotencyKey("order-3"));
+        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(chain.get(2));
     }
 
     @Test
@@ -213,7 +213,54 @@ class HashChainTest {
         Hash hash = HashChain.hashOf(notGenesis, HashChain.canonicalOfTransaction(sale, RECORDED_AT, VALUE_DATE));
         PostedTransaction first = new PostedTransaction(sale, RECORDED_AT, VALUE_DATE, notGenesis, hash);
 
-        assertThat(HashChain.firstBrokenLink(List.of(first))).contains(new IdempotencyKey("order-1"));
+        assertThat(HashChain.firstBrokenLink(List.of(first))).contains(first);
+    }
+
+    @Test
+    void findsNoBrokenLinkInChainOfEveryKind() {
+        assertThat(HashChain.firstBrokenLink(chainOfEveryKind())).isEmpty();
+    }
+
+    @Test
+    void findsOpeningWhoseBalancePolicyWasChanged() {
+        List<ChainRecord> chain = new ArrayList<>(chainOfEveryKind());
+        AccountOpened original = (AccountOpened) chain.get(0);
+        AccountOpened tampered = new AccountOpened(overdrawnWallet("1000000.00"), original.recordedAt(),
+                original.previousHash(), original.hash());
+        chain.set(0, tampered);
+
+        assertThat(HashChain.firstBrokenLink(chain)).contains(tampered);
+    }
+
+    @Test
+    void findsMarkingHeldMovedToAnotherAccount() {
+        List<ChainRecord> chain = new ArrayList<>(chainOfEveryKind());
+        AccountMarkedHeld original = (AccountMarkedHeld) chain.get(1);
+        AccountMarkedHeld tampered = new AccountMarkedHeld(OTHER_SELLER_WALLET.id(), original.recordedAt(),
+                original.previousHash(), original.hash());
+        chain.set(1, tampered);
+
+        assertThat(HashChain.firstBrokenLink(chain)).contains(tampered);
+    }
+
+    @Test
+    void findsStatusChangeWhoseStatusWasChanged() {
+        List<ChainRecord> chain = new ArrayList<>(chainOfEveryKind());
+        AccountStatusChanged original = (AccountStatusChanged) chain.get(2);
+        AccountStatusChanged tampered = new AccountStatusChanged(original.accountId(), AccountStatus.OPEN,
+                original.recordedAt(), original.previousHash(), original.hash());
+        chain.set(2, tampered);
+
+        assertThat(HashChain.firstBrokenLink(chain)).contains(tampered);
+    }
+
+    @Test
+    void findsRecordAfterOneThatWasRemoved() {
+        List<ChainRecord> chain = new ArrayList<>(chainOfEveryKind());
+        ChainRecord afterRemoved = chain.get(3);
+        chain.remove(2);
+
+        assertThat(HashChain.firstBrokenLink(chain)).contains(afterRemoved);
     }
 
     @Test
@@ -230,6 +277,21 @@ class HashChainTest {
             previous = hash;
         }
         return chain;
+    }
+
+    private static List<ChainRecord> chainOfEveryKind() {
+        Hash openedHash = HashChain.hashOf(Hash.GENESIS, HashChain.canonicalOfOpening(SELLER_WALLET, RECORDED_AT));
+        AccountOpened opened = new AccountOpened(SELLER_WALLET, RECORDED_AT, Hash.GENESIS, openedHash);
+        Hash markedHash = HashChain.hashOf(openedHash, HashChain.canonicalOfMarkingHeld(SELLER_WALLET.id(), RECORDED_AT));
+        AccountMarkedHeld marked = new AccountMarkedHeld(SELLER_WALLET.id(), RECORDED_AT, openedHash, markedHash);
+        Hash frozenHash = HashChain.hashOf(markedHash,
+                HashChain.canonicalOfStatusChange(SELLER_WALLET.id(), AccountStatus.FROZEN, RECORDED_AT));
+        AccountStatusChanged frozen = new AccountStatusChanged(SELLER_WALLET.id(), AccountStatus.FROZEN, RECORDED_AT,
+                markedHash, frozenHash);
+        Transaction sale = sale("order-1", "900.00");
+        Hash saleHash = HashChain.hashOf(frozenHash, canonicalOf(sale));
+        PostedTransaction posted = new PostedTransaction(sale, RECORDED_AT, VALUE_DATE, frozenHash, saleHash);
+        return List.of(opened, marked, frozen, posted);
     }
 
     private static Transaction sale(String key, String amount) {

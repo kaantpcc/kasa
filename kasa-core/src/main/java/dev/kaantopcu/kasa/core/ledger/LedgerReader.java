@@ -148,12 +148,15 @@ public interface LedgerReader {
     }
 
     /**
-     * Recomputes the hash chain and finds the first transaction whose stored hash does not match.
+     * Recomputes the hash chain and finds the first record whose stored hash does not match or that does not link
+     * to the record before it.
      *
-     * <p>Use it to detect records changed outside the ledger, for example directly in a database. It reads
-     * every transaction, so it takes time proportional to the size of the ledger.
+     * <p>The chain holds every transaction and every change to an account: its opening, its status changes and its
+     * becoming a held account. Use this method to detect records changed, removed or reordered outside the ledger,
+     * for example directly in a database. It reads every record, so it takes time proportional to the size of the
+     * ledger.
      *
-     * @return the key of the first broken transaction, or empty if the chain is intact
+     * @return the first broken record, or empty if the chain is intact
      */
-    Optional<IdempotencyKey> verifyChain();
+    Optional<ChainRecord> verifyChain();
 }
