@@ -8,12 +8,14 @@ import java.sql.SQLException;
 
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.CHECK_VIOLATION;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.FOREIGN_KEY_VIOLATION;
+import static dev.kaantopcu.kasa.postgres.SchemaFixture.INSERT_ACCOUNT;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.UNIQUE_VIOLATION;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.assertRejected;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.count;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.execute;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.inRolledBackTransaction;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.insertChainRecord;
+import static dev.kaantopcu.kasa.postgres.SchemaFixture.openAccount;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AccountTablesTest {
@@ -24,8 +26,6 @@ class AccountTablesTest {
     private static final String WALLET = "seller:42:wallet";
     private static final BigDecimal LIMIT = new BigDecimal("500.00");
 
-    private static final String INSERT_ACCOUNT = "INSERT INTO kasa.accounts "
-            + "(position, id, currency, normal_balance, balance_policy, overdraft_limit) VALUES (?, ?, ?, ?, ?, ?)";
     private static final String INSERT_STATUS_CHANGE =
             "INSERT INTO kasa.account_status_changes (position, account_id, status) VALUES (?, ?, ?)";
     private static final String INSERT_MARKING_HELD =
@@ -180,8 +180,7 @@ class AccountTablesTest {
     }
 
     private static void openWallet(Connection connection, long position) throws SQLException {
-        insertChainRecord(connection, position, OPENED);
-        execute(connection, INSERT_ACCOUNT, position, WALLET, "TRY", "CREDIT", "unlimited", null);
+        openAccount(connection, position, WALLET);
     }
 
     private static void changeStatus(Connection connection, long position, String status) throws SQLException {

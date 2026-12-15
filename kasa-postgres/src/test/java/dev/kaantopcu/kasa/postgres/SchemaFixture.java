@@ -19,6 +19,8 @@ final class SchemaFixture {
     static final OffsetDateTime RECORDED_AT = OffsetDateTime.parse("2026-12-15T10:00:00Z");
     static final String INSERT_CHAIN_RECORD =
             "INSERT INTO kasa.chain_records (position, kind, recorded_at, previous_hash, hash) VALUES (?, ?, ?, ?, ?)";
+    static final String INSERT_ACCOUNT = "INSERT INTO kasa.accounts "
+            + "(position, id, currency, normal_balance, balance_policy, overdraft_limit) VALUES (?, ?, ?, ?, ?, ?)";
 
     private static final DataSource DATABASE = TestDatabase.migrated();
 
@@ -47,6 +49,11 @@ final class SchemaFixture {
 
     static void insertChainRecord(Connection connection, long position, String kind) throws SQLException {
         execute(connection, INSERT_CHAIN_RECORD, position, kind, RECORDED_AT, hashAt(position - 1), hashAt(position));
+    }
+
+    static void openAccount(Connection connection, long position, String id) throws SQLException {
+        insertChainRecord(connection, position, "account-opened");
+        execute(connection, INSERT_ACCOUNT, position, id, "TRY", "CREDIT", "unlimited", null);
     }
 
     static void execute(Connection connection, String sql, Object... values) throws SQLException {

@@ -27,7 +27,8 @@ class SchemaTest {
     @Test
     void createsTablesInKasaSchema() throws SQLException {
         inRolledBackTransaction(connection -> assertThat(tablesInKasaSchema(connection)).containsExactlyInAnyOrder(
-                "flyway_schema_history", "chain_records", "accounts", "account_status_changes", "held_accounts"));
+                "flyway_schema_history", "chain_records", "accounts", "account_status_changes", "held_accounts",
+                "transactions", "entries"));
     }
 
     @Test

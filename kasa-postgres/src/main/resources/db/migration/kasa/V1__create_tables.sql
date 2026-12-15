@@ -36,3 +36,28 @@ CREATE TABLE kasa.held_accounts (
     account_id text   NOT NULL UNIQUE REFERENCES kasa.accounts (id),
     FOREIGN KEY (position, kind) REFERENCES kasa.chain_records (position, kind)
 );
+
+CREATE TABLE kasa.transactions (
+    position             bigint PRIMARY KEY,
+    kind                 text   NOT NULL GENERATED ALWAYS AS ('transaction') STORED,
+    idempotency_key      text   NOT NULL UNIQUE,
+    requested_value_date date,
+    value_date           date   NOT NULL,
+    description          text,
+    refund_of            text   REFERENCES kasa.transactions (idempotency_key),
+    FOREIGN KEY (position, kind) REFERENCES kasa.chain_records (position, kind)
+);
+
+CREATE INDEX transactions_by_refunded ON kasa.transactions (refund_of) WHERE refund_of IS NOT NULL;
+
+CREATE TABLE kasa.entries (
+    transaction_position bigint  NOT NULL REFERENCES kasa.transactions (position),
+    line                 integer NOT NULL CHECK (line > 0),
+    account_id           text    NOT NULL REFERENCES kasa.accounts (id),
+    side                 text    NOT NULL CHECK (side IN ('DEBIT', 'CREDIT')),
+    amount               numeric NOT NULL CHECK (amount > 0),
+    balance_after        numeric NOT NULL,
+    PRIMARY KEY (transaction_position, line)
+);
+
+CREATE INDEX entries_by_account ON kasa.entries (account_id, transaction_position, line);
