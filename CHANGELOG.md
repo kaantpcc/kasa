@@ -17,6 +17,8 @@ a larger step and may change the API.
 
 - Recording times keep only microseconds, as PostgreSQL does, so a transaction read back from a database has the
   same hash.
+- The content hashed for each transaction now starts with its kind, so that account changes can join the hash
+  chain without being mistaken for transactions. The same transaction gets a different hash than in 0.1.
 
 ## [0.1.1] - 2026-12-15
 

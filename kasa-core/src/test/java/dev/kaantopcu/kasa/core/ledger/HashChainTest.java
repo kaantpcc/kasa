@@ -2,6 +2,7 @@ package dev.kaantopcu.kasa.core.ledger;
 
 import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.AccountId;
+import dev.kaantopcu.kasa.core.account.AccountStatus;
 import dev.kaantopcu.kasa.core.account.BalancePolicy;
 import dev.kaantopcu.kasa.core.account.Side;
 import dev.kaantopcu.kasa.core.money.Money;
@@ -40,30 +41,67 @@ class HashChainTest {
     void keepsContentFormatThatStoredHashesWereComputedFrom() {
         Transaction refund = linkedRefund("Damaged item", "order-1");
 
-        assertThat(canonicalOf(refund)).isEqualTo("8:refund-1" + "20:2026-11-16T09:00:00Z" + "10:2026-11-16"
+        assertThat(canonicalOf(refund)).isEqualTo("11:transaction" + "8:refund-1" + "20:2026-11-16T09:00:00Z" + "10:2026-11-16"
                 + "12:Damaged item" + "7:order-1"
                 + "16:seller:42:wallet" + "6:100.00" + "3:TRY" + "5:DEBIT"
                 + "17:customer-payments" + "6:100.00" + "3:TRY" + "6:CREDIT");
     }
 
     @Test
+    void keepsContentFormatOfAccountOpening() {
+        Account overdrawn = new Account(new AccountId("seller:42:wallet"), TRY, Side.CREDIT,
+                BalancePolicy.overdraft(lira("500.00")));
+
+        assertThat(HashChain.canonicalOfOpening(overdrawn, RECORDED_AT)).isEqualTo("14:account-opened"
+                + "16:seller:42:wallet" + "20:2026-11-16T09:00:00Z" + "3:TRY" + "6:CREDIT"
+                + "9:overdraft" + "6:500.00" + "3:TRY");
+    }
+
+    @Test
+    void keepsContentFormatOfStatusChange() {
+        assertThat(HashChain.canonicalOfStatusChange(SELLER_WALLET.id(), AccountStatus.FROZEN, RECORDED_AT))
+                .isEqualTo("22:account-status-changed" + "16:seller:42:wallet" + "20:2026-11-16T09:00:00Z" + "6:FROZEN");
+    }
+
+    @Test
+    void keepsContentFormatOfMarkingHeld() {
+        assertThat(HashChain.canonicalOfMarkingHeld(SELLER_WALLET.id(), RECORDED_AT))
+                .isEqualTo("19:account-marked-held" + "16:seller:42:wallet" + "20:2026-11-16T09:00:00Z");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("balancePolicies")
+    void writesBalancePolicyIntoOpening(String expectedPolicy, BalancePolicy policy) {
+        Account account = new Account(SELLER_WALLET.id(), TRY, Side.CREDIT, policy);
+
+        assertThat(HashChain.canonicalOfOpening(account, RECORDED_AT)).endsWith("6:CREDIT" + expectedPolicy);
+    }
+
+    static Stream<Arguments> balancePolicies() {
+        return Stream.of(
+                Arguments.of("9:unlimited", BalancePolicy.unlimited()),
+                Arguments.of("12:non-negative", BalancePolicy.nonNegative()),
+                Arguments.of("9:overdraft" + "6:100.00" + "3:TRY", BalancePolicy.overdraft(lira("100.00"))));
+    }
+
+    @Test
     void givesSameHashForSameContent() {
-        String content = HashChain.canonicalOf(sale("order-1", "900.00"), RECORDED_AT, VALUE_DATE);
+        String content = HashChain.canonicalOfTransaction(sale("order-1", "900.00"), RECORDED_AT, VALUE_DATE);
 
         assertThat(HashChain.hashOf(Hash.GENESIS, content)).isEqualTo(HashChain.hashOf(Hash.GENESIS, content));
     }
 
     @Test
     void changesHashWhenOneCentChanges() {
-        String original = HashChain.canonicalOf(sale("order-1", "900.00"), RECORDED_AT, VALUE_DATE);
-        String changed = HashChain.canonicalOf(sale("order-1", "900.01"), RECORDED_AT, VALUE_DATE);
+        String original = HashChain.canonicalOfTransaction(sale("order-1", "900.00"), RECORDED_AT, VALUE_DATE);
+        String changed = HashChain.canonicalOfTransaction(sale("order-1", "900.01"), RECORDED_AT, VALUE_DATE);
 
         assertThat(HashChain.hashOf(Hash.GENESIS, changed)).isNotEqualTo(HashChain.hashOf(Hash.GENESIS, original));
     }
 
     @Test
     void changesHashWhenPreviousHashChanges() {
-        String content = HashChain.canonicalOf(sale("order-1", "900.00"), RECORDED_AT, VALUE_DATE);
+        String content = HashChain.canonicalOfTransaction(sale("order-1", "900.00"), RECORDED_AT, VALUE_DATE);
         Hash otherPrevious = HashChain.hashOf(Hash.GENESIS, "3:abc");
 
         assertThat(HashChain.hashOf(otherPrevious, content)).isNotEqualTo(HashChain.hashOf(Hash.GENESIS, content));
@@ -81,8 +119,8 @@ class HashChainTest {
         Transaction sale = sale("order-1", "900.00");
         return Stream.of(
                 Arguments.of("idempotency key", canonicalOf(sale("order-2", "900.00"))),
-                Arguments.of("recorded at", HashChain.canonicalOf(sale, RECORDED_AT.plusSeconds(1), VALUE_DATE)),
-                Arguments.of("value date", HashChain.canonicalOf(sale, RECORDED_AT, VALUE_DATE.plusDays(1))),
+                Arguments.of("recorded at", HashChain.canonicalOfTransaction(sale, RECORDED_AT.plusSeconds(1), VALUE_DATE)),
+                Arguments.of("value date", HashChain.canonicalOfTransaction(sale, RECORDED_AT, VALUE_DATE.plusDays(1))),
                 Arguments.of("description", canonicalOf(saleBuilder().description("Order 1").build())),
                 Arguments.of("refund link", canonicalOf(saleBuilder().refundOf("order-0").build())),
                 Arguments.of("account", canonicalOf(Transaction.builder("order-1")
@@ -96,13 +134,44 @@ class HashChainTest {
                         .build())));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("accountContentWithOneChangedField")
+    void changesAccountContentWhenAnyHashedFieldChanges(String changedField, String original, String changed) {
+        assertThat(changed).isNotEqualTo(original);
+    }
+
+    static Stream<Arguments> accountContentWithOneChangedField() {
+        String opening = HashChain.canonicalOfOpening(SELLER_WALLET, RECORDED_AT);
+        String statusChange = HashChain.canonicalOfStatusChange(SELLER_WALLET.id(), AccountStatus.FROZEN, RECORDED_AT);
+        String markingHeld = HashChain.canonicalOfMarkingHeld(SELLER_WALLET.id(), RECORDED_AT);
+        Instant later = RECORDED_AT.plusSeconds(1);
+        return Stream.of(
+                Arguments.of("opened account", opening, HashChain.canonicalOfOpening(OTHER_SELLER_WALLET, RECORDED_AT)),
+                Arguments.of("opening time", opening, HashChain.canonicalOfOpening(SELLER_WALLET, later)),
+                Arguments.of("currency", opening, HashChain.canonicalOfOpening(
+                        new Account(SELLER_WALLET.id(), USD, Side.CREDIT, BalancePolicy.unlimited()), RECORDED_AT)),
+                Arguments.of("normal balance", opening, HashChain.canonicalOfOpening(
+                        new Account(SELLER_WALLET.id(), TRY, Side.DEBIT, BalancePolicy.unlimited()), RECORDED_AT)),
+                Arguments.of("overdraft limit",
+                        HashChain.canonicalOfOpening(overdrawnWallet("100.00"), RECORDED_AT),
+                        HashChain.canonicalOfOpening(overdrawnWallet("100.01"), RECORDED_AT)),
+                Arguments.of("status", statusChange,
+                        HashChain.canonicalOfStatusChange(SELLER_WALLET.id(), AccountStatus.CLOSED, RECORDED_AT)),
+                Arguments.of("status change account", statusChange,
+                        HashChain.canonicalOfStatusChange(OTHER_SELLER_WALLET.id(), AccountStatus.FROZEN, RECORDED_AT)),
+                Arguments.of("status change time", statusChange,
+                        HashChain.canonicalOfStatusChange(SELLER_WALLET.id(), AccountStatus.FROZEN, later)),
+                Arguments.of("held account", markingHeld, HashChain.canonicalOfMarkingHeld(OTHER_SELLER_WALLET.id(), RECORDED_AT)),
+                Arguments.of("marking time", markingHeld, HashChain.canonicalOfMarkingHeld(SELLER_WALLET.id(), later)));
+    }
+
     @Test
     void lengthPrefixesKeepNeighbouringValuesApart() {
         Transaction descriptionAbRefundOfC = linkedRefund("ab", "c");
         Transaction descriptionARefundOfBc = linkedRefund("a", "bc");
 
-        assertThat(HashChain.canonicalOf(descriptionAbRefundOfC, RECORDED_AT, VALUE_DATE))
-                .isNotEqualTo(HashChain.canonicalOf(descriptionARefundOfBc, RECORDED_AT, VALUE_DATE));
+        assertThat(HashChain.canonicalOfTransaction(descriptionAbRefundOfC, RECORDED_AT, VALUE_DATE))
+                .isNotEqualTo(HashChain.canonicalOfTransaction(descriptionARefundOfBc, RECORDED_AT, VALUE_DATE));
     }
 
     @Test
@@ -129,7 +198,7 @@ class HashChainTest {
         List<PostedTransaction> chain = chainOf(sale("order-1", "900.00"), sale("order-2", "100.00"), sale("order-3", "50.00"));
         PostedTransaction original = chain.get(1);
         Transaction changedSale = sale("order-2", "9000.00");
-        Hash recomputed = HashChain.hashOf(original.previousHash(), HashChain.canonicalOf(changedSale, RECORDED_AT, VALUE_DATE));
+        Hash recomputed = HashChain.hashOf(original.previousHash(), HashChain.canonicalOfTransaction(changedSale, RECORDED_AT, VALUE_DATE));
         PostedTransaction rehashed = new PostedTransaction(changedSale, RECORDED_AT, VALUE_DATE, original.previousHash(), recomputed);
 
         List<PostedTransaction> tamperedChain = List.of(chain.get(0), rehashed, chain.get(2));
@@ -141,7 +210,7 @@ class HashChainTest {
     void findsFirstTransactionWhenChainDoesNotStartFromGenesis() {
         Transaction sale = sale("order-1", "900.00");
         Hash notGenesis = HashChain.hashOf(Hash.GENESIS, "3:abc");
-        Hash hash = HashChain.hashOf(notGenesis, HashChain.canonicalOf(sale, RECORDED_AT, VALUE_DATE));
+        Hash hash = HashChain.hashOf(notGenesis, HashChain.canonicalOfTransaction(sale, RECORDED_AT, VALUE_DATE));
         PostedTransaction first = new PostedTransaction(sale, RECORDED_AT, VALUE_DATE, notGenesis, hash);
 
         assertThat(HashChain.firstBrokenLink(List.of(first))).contains(new IdempotencyKey("order-1"));
@@ -156,7 +225,7 @@ class HashChainTest {
         Hash previous = Hash.GENESIS;
         List<PostedTransaction> chain = new ArrayList<>();
         for (Transaction transaction : transactions) {
-            Hash hash = HashChain.hashOf(previous, HashChain.canonicalOf(transaction, RECORDED_AT, VALUE_DATE));
+            Hash hash = HashChain.hashOf(previous, HashChain.canonicalOfTransaction(transaction, RECORDED_AT, VALUE_DATE));
             chain.add(new PostedTransaction(transaction, RECORDED_AT, VALUE_DATE, previous, hash));
             previous = hash;
         }
@@ -185,7 +254,7 @@ class HashChainTest {
     }
 
     private static String canonicalOf(Transaction transaction) {
-        return HashChain.canonicalOf(transaction, RECORDED_AT, VALUE_DATE);
+        return HashChain.canonicalOfTransaction(transaction, RECORDED_AT, VALUE_DATE);
     }
 
     private static Transaction linkedRefund(String description, String originalKey) {
@@ -195,6 +264,10 @@ class HashChainTest {
                 .credit(CUSTOMER_PAYMENTS, lira("100.00"))
                 .description(description)
                 .build();
+    }
+
+    private static Account overdrawnWallet(String limit) {
+        return new Account(SELLER_WALLET.id(), TRY, Side.CREDIT, BalancePolicy.overdraft(lira(limit)));
     }
 
     private static Money lira(String amount) {

@@ -421,7 +421,7 @@ abstract class LedgerTimeContractTest {
         ledger.post(sale().description("Order 1 payment").build());
 
         PostedTransaction posted = postedOrder(ledger);
-        String content = HashChain.canonicalOf(posted.transaction(), posted.recordedAt(), posted.valueDate());
+        String content = HashChain.canonicalOfTransaction(posted.transaction(), posted.recordedAt(), posted.valueDate());
 
         assertThat(posted.hash()).isEqualTo(HashChain.hashOf(Hash.GENESIS, content));
     }

@@ -60,7 +60,7 @@ final class PostingFixture {
     static PostedTransaction append(WriteStore store, Transaction transaction, Instant recordedAt) {
         LocalDate valueDate = LocalDate.ofInstant(recordedAt, ZoneOffset.UTC);
         Hash previousHash = store.chainTip().hash();
-        Hash hash = HashChain.hashOf(previousHash, HashChain.canonicalOf(transaction, recordedAt, valueDate));
+        Hash hash = HashChain.hashOf(previousHash, HashChain.canonicalOfTransaction(transaction, recordedAt, valueDate));
         PostedTransaction posted = new PostedTransaction(transaction, recordedAt, valueDate, previousHash, hash);
         store.append(posted);
         return posted;

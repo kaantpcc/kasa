@@ -54,12 +54,11 @@ final class PostingFlow {
         ChainTip tip = store.chainTip();
         Instant recordedAt = nextRecordedAt(tip, clock.instant());
         LocalDate valueDate = transaction.valueDate().orElse(LocalDate.ofInstant(recordedAt, clock.getZone()));
-        Hash hash = HashChain.hashOf(tip.hash(), HashChain.canonicalOf(transaction, recordedAt, valueDate));
+        Hash hash = HashChain.hashOf(tip.hash(), HashChain.canonicalOfTransaction(transaction, recordedAt, valueDate));
         return new PostedTransaction(transaction, recordedAt, valueDate, tip.hash(), hash);
     }
 
-    // Recording times never go backwards, even when the clock does. They keep only microseconds, as databases do,
-    // so a record read back from a database has the same hash.
+    // Recording times never go backwards, even when the clock does.
     static Instant nextRecordedAt(ChainTip tip, Instant now) {
         Instant current = now.truncatedTo(ChronoUnit.MICROS);
         if (current.isBefore(tip.recordedAt())) {
