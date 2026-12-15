@@ -39,10 +39,29 @@ jobs:
           -Dsonar.projectKey=kaantpcc_kasa
           -Dsonar.qualitygate.wait=true
 
-  build:
-    if: always()
-    needs: test
+  postgres:
+    name: test (PostgreSQL 15)
     runs-on: ubuntu-latest
     steps:
-      - name: Check that every Java version passed
-        run: test "${{ needs.test.result }}" = "success"
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Test against the oldest supported PostgreSQL
+        run: mvn -B verify -pl kasa-postgres -am -Dkasa.postgres.version=15
+
+  build:
+    if: always()
+    needs: [test, postgres]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that every job passed
+        run: >
+          test "${{ needs.test.result }}" = "success" &&
+          test "${{ needs.postgres.result }}" = "success"
