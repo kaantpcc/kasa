@@ -12,11 +12,10 @@ final class RefundLimits {
     private final Map<Account, Money> originalChanges;
     private final Map<Account, Money> refundedChanges;
 
-    // A refund can itself be reversed or refunded; those later transactions give money back to the original,
-    // so every transaction in the refund chain counts towards what has been refunded so far.
-    RefundLimits(Transaction original, List<Transaction> refundChain) {
-        this.originalChanges = original.balanceChanges();
-        this.refundedChanges = netChangesOf(refundChain);
+    // Later transactions in the chain give money back to the original, so all of them count as refunded.
+    RefundLimits(RefundChain chain) {
+        this.originalChanges = chain.original().balanceChanges();
+        this.refundedChanges = netChangesOf(chain.refunds());
     }
 
     void requireRefundable(Account account, Money change) {

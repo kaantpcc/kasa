@@ -18,7 +18,7 @@ final class HoldFlow {
 
     void place(Hold hold) {
         Account held = hold.account().held();
-        Posting posting = store.load(hold.place());
+        Posting posting = postings.load(hold.place());
         posting.find(held).ifPresent(opened -> HoldRules.requireEmptyWhenFirstHeld(opened, held));
         postings.recordUnlessRepeated(posting);
         store.remember(hold);
@@ -43,7 +43,7 @@ final class HoldFlow {
             return;
         }
         HoldRules.requireUnsettled(state);
-        postings.record(store.load(transaction));
+        postings.record(postings.load(transaction));
         store.settle(state.hold());
     }
 

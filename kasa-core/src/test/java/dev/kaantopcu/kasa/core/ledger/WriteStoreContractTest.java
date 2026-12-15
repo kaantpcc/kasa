@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 
 import static dev.kaantopcu.kasa.core.ledger.PostingFixture.CUSTOMER_PAYMENTS;
 import static dev.kaantopcu.kasa.core.ledger.PostingFixture.SELLER_WALLET;
@@ -20,8 +22,6 @@ import static dev.kaantopcu.kasa.core.ledger.PostingFixture.moneyOut;
 import static dev.kaantopcu.kasa.core.ledger.PostingFixture.open;
 import static dev.kaantopcu.kasa.core.ledger.PostingFixture.state;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 abstract class WriteStoreContractTest {
 
@@ -74,38 +74,43 @@ abstract class WriteStoreContractTest {
     }
 
     @Test
-    void loadsOnlyOpenedAccountsOfTransaction() {
+    void findsOnlyOpenedAccountsOfTransaction() {
         Transaction transaction = Transaction.builder("order-1")
                 .debit(CUSTOMER_PAYMENTS, lira("100.00"))
                 .credit(HELD, lira("100.00"))
                 .build();
 
-        Posting posting = store.load(transaction);
-
-        assertThat(posting.transaction()).isEqualTo(transaction);
-        assertThat(posting.accounts()).containsOnlyKeys(CUSTOMER_PAYMENTS.id());
-        assertThat(posting.stateOf(CUSTOMER_PAYMENTS)).isEqualTo(open(CUSTOMER_PAYMENTS, "0.00"));
+        assertThat(store.accountsOf(transaction))
+                .containsOnly(Map.entry(CUSTOMER_PAYMENTS.id(), open(CUSTOMER_PAYMENTS, "0.00")));
     }
 
     @Test
-    void loadsNoRefundLimitsWhenOriginalIsUnknown() {
-        Posting posting = store.load(moneyOut("refund-1", "10.00").refundOf("order-1").build());
-
-        assertThat(posting.refundLimits()).isEmpty();
+    void findsNoRefundChainWhenOriginalIsUnknown() {
+        assertThat(store.refundChainOf(new IdempotencyKey("order-1"))).isEmpty();
     }
 
     @Test
-    void loadsRefundLimitsFromWholeRefundChain() {
-        append(moneyIn("order-1", "100.00").build());
-        append(moneyOut("refund-1", "60.00").refundOf("order-1").build());
-        append(moneyIn("refund-1-undone", "20.00").refundOf("refund-1").build());
+    void findsEmptyRefundChainWhenOriginalHasNoRefunds() {
+        Transaction order = moneyIn("order-1", "100.00").build();
+        append(order);
 
-        RefundLimits limits = store.load(moneyOut("refund-2", "10.00").refundOf("order-1").build())
-                .refundLimits().orElseThrow();
+        assertThat(store.refundChainOf(order.idempotencyKey())).contains(new RefundChain(order, List.of()));
+    }
 
-        assertThatCode(() -> limits.requireRefundable(SELLER_WALLET, lira("-60.00"))).doesNotThrowAnyException();
-        assertThatThrownBy(() -> limits.requireRefundable(SELLER_WALLET, lira("-60.01")))
-                .isInstanceOf(RefundExceedsOriginalException.class);
+    @Test
+    void findsRefundsOfRefundsInRefundChain() {
+        Transaction order = moneyIn("order-1", "100.00").build();
+        Transaction refund = moneyOut("refund-1", "60.00").refundOf("order-1").build();
+        Transaction refundUndone = moneyIn("refund-1-undone", "20.00").refundOf("refund-1").build();
+        append(order);
+        append(refund);
+        append(refundUndone);
+        append(moneyIn("order-2", "50.00").build());
+
+        RefundChain chain = store.refundChainOf(order.idempotencyKey()).orElseThrow();
+
+        assertThat(chain.original()).isEqualTo(order);
+        assertThat(chain.refunds()).containsExactlyInAnyOrder(refund, refundUndone);
     }
 
     @Test

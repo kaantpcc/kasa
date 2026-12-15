@@ -16,7 +16,7 @@ final class PostingFlow {
     }
 
     void post(Transaction transaction) {
-        Posting posting = store.load(transaction);
+        Posting posting = load(transaction);
         HoldRules.requireOutsideHolds(posting);
         recordUnlessRepeated(posting);
     }
@@ -25,6 +25,13 @@ final class PostingFlow {
         PostedTransaction original = store.findPosted(key)
                 .orElseThrow(() -> new TransactionNotFoundException(key));
         post(original.transaction().reversedOn(original.valueDate()));
+    }
+
+    Posting load(Transaction transaction) {
+        Optional<RefundLimits> refundLimits = transaction.refundOf()
+                .flatMap(store::refundChainOf)
+                .map(RefundLimits::new);
+        return new Posting(transaction, store.accountsOf(transaction), refundLimits);
     }
 
     void recordUnlessRepeated(Posting posting) {
@@ -44,9 +51,17 @@ final class PostingFlow {
 
     private PostedTransaction stamp(Transaction transaction) {
         ChainTip tip = store.chainTip();
-        Instant recordedAt = tip.nextRecordedAt(clock.instant());
+        Instant recordedAt = nextRecordedAt(tip, clock.instant());
         LocalDate valueDate = transaction.valueDate().orElse(LocalDate.ofInstant(recordedAt, clock.getZone()));
         Hash hash = HashChain.hashOf(tip.hash(), HashChain.canonicalOf(transaction, recordedAt, valueDate));
         return new PostedTransaction(transaction, recordedAt, valueDate, tip.hash(), hash);
+    }
+
+    // Recording times never go backwards, even when the clock does.
+    static Instant nextRecordedAt(ChainTip tip, Instant now) {
+        if (now.isBefore(tip.recordedAt())) {
+            return tip.recordedAt();
+        }
+        return now;
     }
 }

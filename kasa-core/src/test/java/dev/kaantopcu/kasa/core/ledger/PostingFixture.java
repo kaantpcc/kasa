@@ -30,7 +30,7 @@ final class PostingFixture {
 
     static Posting refundPosting(Transaction refund, Transaction original, List<Transaction> refundChain,
                                  AccountState... states) {
-        return new Posting(refund, byId(states), Optional.of(new RefundLimits(original, refundChain)));
+        return new Posting(refund, byId(states), Optional.of(new RefundLimits(new RefundChain(original, refundChain))));
     }
 
     static AccountState open(Account account, String balance) {

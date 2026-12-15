@@ -4,9 +4,10 @@ import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.AccountId;
 import dev.kaantopcu.kasa.core.account.AccountStatus;
 
+import java.util.Map;
 import java.util.Optional;
 
-// Each method should cost a database one query, or a few for load and append.
+// Each method should cost the database one query, or a few for append.
 // All calls of one change run in one database transaction.
 interface WriteStore {
 
@@ -20,7 +21,10 @@ interface WriteStore {
 
     int activeHoldsFrom(AccountId available);
 
-    Posting load(Transaction transaction);
+    // Only the accounts that were opened, in a new map that the caller keeps.
+    Map<AccountId, AccountState> accountsOf(Transaction transaction);
+
+    Optional<RefundChain> refundChainOf(IdempotencyKey original);
 
     Optional<PostedTransaction> findPosted(IdempotencyKey key);
 
