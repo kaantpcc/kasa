@@ -21,7 +21,8 @@ final class Sql {
     }
 
     void update(String statement, Object... values) {
-        try (PreparedStatement prepared = prepare(statement, values)) {
+        try (PreparedStatement prepared = connection.prepareStatement(statement)) {
+            bind(prepared, values);
             prepared.executeUpdate();
         } catch (SQLException e) {
             throw rejected(e);
@@ -29,22 +30,13 @@ final class Sql {
     }
 
     <T> Optional<T> queryForOne(String query, RowReader<T> reader, Object... values) {
-        try (PreparedStatement prepared = prepare(query, values);
-             ResultSet rows = prepared.executeQuery()) {
-            return rows.next() ? Optional.of(reader.read(rows)) : Optional.empty();
-        } catch (SQLException e) {
-            throw rejected(e);
-        }
+        return queryForList(query, reader, values).stream().findFirst();
     }
 
     <T> List<T> queryForList(String query, RowReader<T> reader, Object... values) {
-        try (PreparedStatement prepared = prepare(query, values);
-             ResultSet rows = prepared.executeQuery()) {
-            List<T> results = new ArrayList<>();
-            while (rows.next()) {
-                results.add(reader.read(rows));
-            }
-            return results;
+        try (PreparedStatement prepared = connection.prepareStatement(query)) {
+            bind(prepared, values);
+            return readAll(prepared, reader);
         } catch (SQLException e) {
             throw rejected(e);
         }
@@ -54,12 +46,20 @@ final class Sql {
         return row.getObject(column, OffsetDateTime.class).toInstant();
     }
 
-    private PreparedStatement prepare(String sql, Object... values) throws SQLException {
-        PreparedStatement prepared = connection.prepareStatement(sql);
+    private static void bind(PreparedStatement prepared, Object... values) throws SQLException {
         for (int i = 0; i < values.length; i++) {
             prepared.setObject(i + 1, toSqlValue(values[i]));
         }
-        return prepared;
+    }
+
+    private static <T> List<T> readAll(PreparedStatement prepared, RowReader<T> reader) throws SQLException {
+        try (ResultSet rows = prepared.executeQuery()) {
+            List<T> results = new ArrayList<>();
+            while (rows.next()) {
+                results.add(reader.read(rows));
+            }
+            return results;
+        }
     }
 
     private static Object toSqlValue(Object value) {
