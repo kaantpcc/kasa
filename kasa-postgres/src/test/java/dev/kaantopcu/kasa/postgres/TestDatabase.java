@@ -17,10 +17,14 @@ final class TestDatabase {
     }
 
     static DataSource dataSource() {
+        return dataSourceWithPassword(POSTGRES.getPassword());
+    }
+
+    static DataSource dataSourceWithPassword(String password) {
         PGSimpleDataSource dataSource = new PGSimpleDataSource();
         dataSource.setUrl(POSTGRES.getJdbcUrl());
         dataSource.setUser(POSTGRES.getUsername());
-        dataSource.setPassword(POSTGRES.getPassword());
+        dataSource.setPassword(password);
         return dataSource;
     }
 

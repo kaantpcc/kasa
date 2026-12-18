@@ -1,0 +1,113 @@
+package dev.kaantopcu.kasa.postgres;
+
+import dev.kaantopcu.kasa.core.account.Account;
+import dev.kaantopcu.kasa.core.account.Side;
+import dev.kaantopcu.kasa.core.ledger.Entry;
+import dev.kaantopcu.kasa.core.ledger.Hash;
+import dev.kaantopcu.kasa.core.ledger.IdempotencyKey;
+import dev.kaantopcu.kasa.core.ledger.PostedTransaction;
+import dev.kaantopcu.kasa.core.ledger.RefundChain;
+import dev.kaantopcu.kasa.core.ledger.Transaction;
+import dev.kaantopcu.kasa.core.money.Money;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+final class TransactionRows {
+
+    private static final String INSERT_TRANSACTION = """
+            INSERT INTO kasa.transactions
+                (position, idempotency_key, requested_value_date, value_date, description, refund_of)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """;
+    private static final String INSERT_ENTRY = """
+            INSERT INTO kasa.entries (transaction_position, line, account_id, side, amount, balance_after)
+            SELECT ?, ?, ?, ?, ?,
+                   coalesce((SELECT e.balance_after FROM kasa.entries e
+                             WHERE e.account_id = ?
+                             ORDER BY e.transaction_position DESC, e.line DESC LIMIT 1), 0) + ?
+            """;
+    private static final String FIND_TRANSACTION = """
+            SELECT t.position, t.requested_value_date, t.value_date, t.description, t.refund_of,
+                   c.recorded_at, c.previous_hash, c.hash
+            FROM kasa.transactions t
+            JOIN kasa.chain_records c ON c.position = t.position
+            WHERE t.idempotency_key = ?
+            """;
+    private static final String FIND_ENTRIES = """
+            SELECT a.id, a.currency, a.normal_balance, a.balance_policy, a.overdraft_limit, e.side, e.amount
+            FROM kasa.entries e
+            JOIN kasa.accounts a ON a.id = e.account_id
+            WHERE e.transaction_position = ?
+            ORDER BY e.line
+            """;
+    private static final String REFUND_KEYS = """
+            WITH RECURSIVE refunds (idempotency_key, position) AS (
+                SELECT t.idempotency_key, t.position
+                FROM kasa.transactions t
+                WHERE t.refund_of = ?
+                UNION ALL
+                SELECT t.idempotency_key, t.position
+                FROM kasa.transactions t
+                JOIN refunds r ON t.refund_of = r.idempotency_key
+            )
+            SELECT idempotency_key
+            FROM refunds
+            ORDER BY position
+            """;
+
+    private TransactionRows() {
+    }
+
+    static void insert(Sql sql, long position, PostedTransaction posted) {
+        Transaction transaction = posted.transaction();
+        sql.update(INSERT_TRANSACTION, position, transaction.idempotencyKey().value(),
+                transaction.valueDate().orElse(null), posted.valueDate(), transaction.description().orElse(null),
+                transaction.refundOf().map(IdempotencyKey::value).orElse(null));
+        List<Entry> entries = transaction.entries();
+        for (int line = 1; line <= entries.size(); line++) {
+            insertEntry(sql, position, line, entries.get(line - 1));
+        }
+    }
+
+    static Optional<PostedTransaction> find(Sql sql, IdempotencyKey key) {
+        return sql.queryForOne(FIND_TRANSACTION, row -> postedOf(sql, key, row), key.value());
+    }
+
+    static Optional<RefundChain> refundChainOf(Sql sql, IdempotencyKey original) {
+        return find(sql, original).map(posted -> new RefundChain(posted.transaction(), refundsOf(sql, original)));
+    }
+
+    private static List<Transaction> refundsOf(Sql sql, IdempotencyKey original) {
+        return sql.queryForList(REFUND_KEYS, row -> new IdempotencyKey(row.getString("idempotency_key")),
+                        original.value()).stream()
+                .map(key -> find(sql, key).orElseThrow().transaction())
+                .toList();
+    }
+
+    private static void insertEntry(Sql sql, long position, int line, Entry entry) {
+        String accountId = entry.account().id().value();
+        sql.update(INSERT_ENTRY, position, line, accountId, entry.side().name(), entry.amount().amount(),
+                accountId, entry.balanceChange().amount());
+    }
+
+    private static PostedTransaction postedOf(Sql sql, IdempotencyKey key, ResultSet row) throws SQLException {
+        List<Entry> entries = sql.queryForList(FIND_ENTRIES, TransactionRows::entryOf, row.getLong("position"));
+        Transaction transaction = new Transaction(key, entries,
+                Optional.ofNullable(row.getObject("requested_value_date", LocalDate.class)),
+                Optional.ofNullable(row.getString("description")),
+                Optional.ofNullable(row.getString("refund_of")).map(IdempotencyKey::new));
+        return new PostedTransaction(transaction, Sql.instantOf(row, "recorded_at"),
+                row.getObject("value_date", LocalDate.class),
+                new Hash(row.getString("previous_hash")), new Hash(row.getString("hash")));
+    }
+
+    private static Entry entryOf(ResultSet row) throws SQLException {
+        Account account = AccountRows.accountOf(row);
+        return new Entry(account, new Money(row.getBigDecimal("amount"), account.currency()),
+                Side.valueOf(row.getString("side")));
+    }
+}
