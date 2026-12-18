@@ -1,17 +1,13 @@
 package dev.kaantopcu.kasa.core.ledger;
 
-import dev.kaantopcu.kasa.postgres.TestLedgerDatabase;
-import org.junit.jupiter.api.AfterEach;
+import dev.kaantopcu.kasa.postgres.EmptyLedgerTables;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(EmptyLedgerTables.class)
 class PostgresReadStoreContractTest extends ReadStoreContractTest {
 
     @Override
     protected LedgerStore createStore() {
-        return TestLedgerDatabase.emptyLedgerStore();
-    }
-
-    @AfterEach
-    void emptyTables() {
-        TestLedgerDatabase.empty();
+        return EmptyLedgerTables.store();
     }
 }

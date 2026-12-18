@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -74,7 +75,7 @@ final class Sql {
             while (rows.next()) {
                 results.add(reader.read(rows));
             }
-            return results;
+            return Collections.unmodifiableList(results);
         }
     }
 

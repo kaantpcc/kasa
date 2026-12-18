@@ -105,7 +105,7 @@ public interface WriteStore {
 
     /**
      * Saves a newly placed hold as active. The ledger calls this only after appending the transaction that places
-     * the hold. If a hold with the same key is already saved, nothing changes.
+     * the hold and marking its held account. If a hold with the same key is already saved, nothing changes.
      *
      * @param hold the hold
      */

@@ -23,8 +23,8 @@ final class HoldFlow {
         Posting posting = postings.load(hold.place());
         posting.find(held).ifPresent(opened -> HoldRules.requireEmptyWhenFirstHeld(opened, held));
         postings.recordUnlessRepeated(posting);
-        store.remember(hold);
         accounts.markHeldIfNew(held.id());
+        store.remember(hold);
     }
 
     void capture(IdempotencyKey holdKey, Account destination, Money amount) {

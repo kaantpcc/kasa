@@ -4,6 +4,7 @@ import dev.kaantopcu.kasa.core.account.AccountStatus;
 import dev.kaantopcu.kasa.core.account.HoldableAccount;
 import dev.kaantopcu.kasa.core.money.Money;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -18,26 +19,32 @@ import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class LedgerPropertyContractTest {
 
     private static final Instant START = Instant.parse("2026-11-17T09:00:00Z");
     private static final int OPERATIONS_PER_RUN = 50;
-    private static final long LAST_SEED = 200;
+    private static final long DEFAULT_SEED_COUNT = 200;
     private static final Duration JUST_AFTER = Duration.ofNanos(1);
 
-    private final List<String> history = new ArrayList<>();
+    private List<String> history;
     private AdjustableClock clock;
     private Ledger ledger;
     private LedgerInvariants invariants;
 
     protected abstract Ledger createLedger(Clock clock);
 
-    static LongStream seeds() {
-        return LongStream.rangeClosed(1, LAST_SEED);
+    protected long seedCount() {
+        return DEFAULT_SEED_COUNT;
+    }
+
+    LongStream seeds() {
+        return LongStream.rangeClosed(1, seedCount());
     }
 
     @BeforeEach
     void openMarketplace() {
+        history = new ArrayList<>();
         clock = new AdjustableClock(START, ZoneOffset.UTC);
         ledger = createLedger(clock);
         Marketplace.openAll(ledger);
