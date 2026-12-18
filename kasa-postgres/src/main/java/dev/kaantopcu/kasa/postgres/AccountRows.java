@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Currency;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -55,6 +56,11 @@ final class AccountRows {
             """;
     private static final String FIND = SELECT_STATE + "WHERE a.id = ?";
     private static final String FIND_ALL = SELECT_STATE + "WHERE a.id = ANY (?)";
+    private static final String FIND_WITHIN = SELECT_STATE + """
+            WHERE a.id = ? OR starts_with(a.id, ?)
+            ORDER BY a.position
+            """;
+    private static final String SEGMENT_SEPARATOR = ":";
 
     private AccountRows() {
     }
@@ -85,6 +91,10 @@ final class AccountRows {
                 .toArray(String[]::new);
         return sql.queryForList(FIND_ALL, AccountRows::stateOf, (Object) ids).stream()
                 .collect(Collectors.toMap(state -> state.account().id(), Function.identity()));
+    }
+
+    static List<AccountState> findWithin(Sql sql, AccountId branch) {
+        return sql.queryForList(FIND_WITHIN, AccountRows::stateOf, branch.value(), branch.value() + SEGMENT_SEPARATOR);
     }
 
     static Account definitionOf(Sql sql, String id) {

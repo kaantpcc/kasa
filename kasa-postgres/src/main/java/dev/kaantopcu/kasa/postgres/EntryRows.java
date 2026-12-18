@@ -1,0 +1,99 @@
+package dev.kaantopcu.kasa.postgres;
+
+import dev.kaantopcu.kasa.core.account.Account;
+import dev.kaantopcu.kasa.core.account.Side;
+import dev.kaantopcu.kasa.core.ledger.Entry;
+import dev.kaantopcu.kasa.core.ledger.PostedTransaction;
+import dev.kaantopcu.kasa.core.ledger.StatementLine;
+import dev.kaantopcu.kasa.core.ledger.TrialBalanceLine;
+import dev.kaantopcu.kasa.core.money.Money;
+
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+final class EntryRows {
+
+    private static final String BALANCE_BEFORE = """
+            SELECT e.balance_after
+            FROM kasa.entries e
+            JOIN kasa.chain_records c ON c.position = e.transaction_position
+            WHERE e.account_id = ? AND c.recorded_at < ?
+            ORDER BY e.transaction_position DESC, e.line DESC
+            LIMIT 1
+            """;
+    private static final String ENTRIES = """
+            SELECT e.side, e.amount
+            FROM kasa.entries e
+            WHERE e.account_id = ?
+            ORDER BY e.transaction_position, e.line
+            """;
+    private static final String STATEMENT = """
+            SELECT e.transaction_position, e.side, e.amount, e.balance_after
+            FROM kasa.entries e
+            JOIN kasa.chain_records c ON c.position = e.transaction_position
+            WHERE e.account_id = ? AND c.recorded_at >= ? AND c.recorded_at < ?
+            ORDER BY e.transaction_position, e.line
+            """;
+    private static final String TOTALS = """
+            SELECT a.id, a.currency, a.normal_balance, a.balance_policy, a.overdraft_limit,
+                   coalesce(sum(e.amount) FILTER (WHERE e.side = 'DEBIT'), 0) AS debits,
+                   coalesce(sum(e.amount) FILTER (WHERE e.side = 'CREDIT'), 0) AS credits
+            FROM kasa.accounts a
+            LEFT JOIN (kasa.entries e
+                       JOIN kasa.chain_records c ON c.position = e.transaction_position AND c.recorded_at < ?)
+                   ON e.account_id = a.id
+            GROUP BY a.position
+            ORDER BY a.position
+            """;
+
+    private EntryRows() {
+    }
+
+    static Money balanceBefore(Sql sql, Account account, Instant before) {
+        BigDecimal balance = sql.queryForOne(BALANCE_BEFORE, row -> row.getBigDecimal("balance_after"),
+                        account.id().value(), Sql.timeBound(before))
+                .orElse(BigDecimal.ZERO);
+        return new Money(balance, account.currency());
+    }
+
+    static List<Entry> entriesOf(Sql sql, Account account) {
+        return sql.queryForList(ENTRIES, row -> entryOf(row, account), account.id().value());
+    }
+
+    static List<StatementLine> statementLines(Sql sql, Account account, Instant from, Instant to) {
+        List<Line> lines = sql.queryForList(STATEMENT, row -> lineOf(row, account),
+                account.id().value(), Sql.timeBound(from), Sql.timeBound(to));
+        Map<Long, PostedTransaction> postedByPosition =
+                TransactionRows.findAt(sql, lines.stream().map(Line::position).distinct().toList());
+        return lines.stream()
+                .map(line -> new StatementLine(postedByPosition.get(line.position()), line.entry(), line.balanceAfter()))
+                .toList();
+    }
+
+    static List<TrialBalanceLine> totalsBefore(Sql sql, Instant before) {
+        return sql.queryForList(TOTALS, EntryRows::totalsOf, Sql.timeBound(before));
+    }
+
+    private static Entry entryOf(ResultSet row, Account account) throws SQLException {
+        return new Entry(account, new Money(row.getBigDecimal("amount"), account.currency()),
+                Side.valueOf(row.getString("side")));
+    }
+
+    private static Line lineOf(ResultSet row, Account account) throws SQLException {
+        return new Line(row.getLong("transaction_position"), entryOf(row, account),
+                new Money(row.getBigDecimal("balance_after"), account.currency()));
+    }
+
+    private static TrialBalanceLine totalsOf(ResultSet row) throws SQLException {
+        Account account = AccountRows.accountOf(row);
+        return new TrialBalanceLine(account, new Money(row.getBigDecimal("debits"), account.currency()),
+                new Money(row.getBigDecimal("credits"), account.currency()));
+    }
+
+    private record Line(long position, Entry entry, Money balanceAfter) {
+    }
+}

@@ -28,6 +28,12 @@ mvn verify -Pmutation
 
 It fails below a 95% mutation score. The slow property-based tests are left out of this run. The report is written to `kasa-core/target/pit-reports/index.html`.
 
+The tests of `kasa-postgres` start PostgreSQL 18 in Docker with Testcontainers, so Docker must be running. Add `-Dkasa.postgres.version=15` to test against the oldest supported version. On PostgreSQL the property-based tests try only a few random scenarios, because each one makes thousands of queries. Before opening a pull request that changes the ledger or the PostgreSQL store, run more of them:
+
+```bash
+mvn verify -pl kasa-postgres -am -Dkasa.property.seeds=20
+```
+
 ## Design rules
 
 Kasa moves money, so a few rules are not negotiable:

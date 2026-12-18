@@ -7,12 +7,17 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 final class Sql {
+
+    private static final Instant EARLIEST_STORABLE_TIME = Instant.parse("-4712-01-01T00:00:00Z");
+    private static final Instant LATEST_STORABLE_TIME = Instant.parse("+294276-12-31T23:59:59.999999Z");
 
     private final Connection connection;
 
@@ -42,6 +47,18 @@ final class Sql {
         }
     }
 
+    static OffsetDateTime timeBound(Instant instant) {
+        if (instant.isBefore(EARLIEST_STORABLE_TIME)) {
+            return OffsetDateTime.MIN;
+        }
+        if (instant.isAfter(LATEST_STORABLE_TIME)) {
+            return OffsetDateTime.MAX;
+        }
+        Instant wholeMicros = instant.truncatedTo(ChronoUnit.MICROS);
+        Instant roundedUp = wholeMicros.equals(instant) ? instant : wholeMicros.plus(1, ChronoUnit.MICROS);
+        return OffsetDateTime.ofInstant(roundedUp, ZoneOffset.UTC);
+    }
+
     static Instant instantOf(ResultSet row, String column) throws SQLException {
         return row.getObject(column, OffsetDateTime.class).toInstant();
     }
@@ -58,7 +75,7 @@ final class Sql {
             while (rows.next()) {
                 results.add(reader.read(rows));
             }
-            return results;
+            return Collections.unmodifiableList(results);
         }
     }
 
