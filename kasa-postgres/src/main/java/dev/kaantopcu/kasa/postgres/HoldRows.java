@@ -10,6 +10,7 @@ import dev.kaantopcu.kasa.core.money.Money;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 
 final class HoldRows {
@@ -40,8 +41,22 @@ final class HoldRows {
             WHERE h.available_account_id = ?
               AND NOT EXISTS (SELECT 1 FROM kasa.hold_settlements s WHERE s.hold_key = h.idempotency_key)
             """;
+    private static final String ACTIVE_ON = """
+            SELECT h.idempotency_key, h.amount
+            FROM kasa.holds h
+            JOIN kasa.transactions t ON t.idempotency_key = h.idempotency_key
+            WHERE h.available_account_id = ? AND h.held_account_id = ?
+              AND NOT EXISTS (SELECT 1 FROM kasa.hold_settlements s WHERE s.hold_key = h.idempotency_key)
+            ORDER BY t.position
+            """;
 
     private HoldRows() {
+    }
+
+    static List<Hold> activeOn(Sql sql, HoldableAccount account) {
+        return sql.queryForList(ACTIVE_ON, row -> new Hold(new IdempotencyKey(row.getString("idempotency_key")), account,
+                        new Money(row.getBigDecimal("amount"), account.available().currency())),
+                account.available().id().value(), account.held().id().value());
     }
 
     static void insert(Sql sql, Hold hold) {
