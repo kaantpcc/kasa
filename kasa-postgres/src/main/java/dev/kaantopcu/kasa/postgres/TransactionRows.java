@@ -6,6 +6,7 @@ import dev.kaantopcu.kasa.core.ledger.Entry;
 import dev.kaantopcu.kasa.core.ledger.Hash;
 import dev.kaantopcu.kasa.core.ledger.IdempotencyKey;
 import dev.kaantopcu.kasa.core.ledger.PostedTransaction;
+import dev.kaantopcu.kasa.core.ledger.RefundChain;
 import dev.kaantopcu.kasa.core.ledger.Transaction;
 import dev.kaantopcu.kasa.core.money.Money;
 
@@ -43,6 +44,20 @@ final class TransactionRows {
             WHERE e.transaction_position = ?
             ORDER BY e.line
             """;
+    private static final String REFUND_KEYS = """
+            WITH RECURSIVE refunds (idempotency_key, position) AS (
+                SELECT t.idempotency_key, t.position
+                FROM kasa.transactions t
+                WHERE t.refund_of = ?
+                UNION ALL
+                SELECT t.idempotency_key, t.position
+                FROM kasa.transactions t
+                JOIN refunds r ON t.refund_of = r.idempotency_key
+            )
+            SELECT idempotency_key
+            FROM refunds
+            ORDER BY position
+            """;
 
     private TransactionRows() {
     }
@@ -60,6 +75,17 @@ final class TransactionRows {
 
     static Optional<PostedTransaction> find(Sql sql, IdempotencyKey key) {
         return sql.queryForOne(FIND_TRANSACTION, row -> postedOf(sql, key, row), key.value());
+    }
+
+    static Optional<RefundChain> refundChainOf(Sql sql, IdempotencyKey original) {
+        return find(sql, original).map(posted -> new RefundChain(posted.transaction(), refundsOf(sql, original)));
+    }
+
+    private static List<Transaction> refundsOf(Sql sql, IdempotencyKey original) {
+        return sql.queryForList(REFUND_KEYS, row -> new IdempotencyKey(row.getString("idempotency_key")),
+                        original.value()).stream()
+                .map(key -> find(sql, key).orElseThrow().transaction())
+                .toList();
     }
 
     private static void insertEntry(Sql sql, long position, int line, Entry entry) {

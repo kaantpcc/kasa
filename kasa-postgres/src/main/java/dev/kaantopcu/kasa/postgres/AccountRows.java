@@ -7,13 +7,17 @@ import dev.kaantopcu.kasa.core.account.BalancePolicy;
 import dev.kaantopcu.kasa.core.account.Side;
 import dev.kaantopcu.kasa.core.ledger.AccountState;
 import dev.kaantopcu.kasa.core.ledger.AccountStatusChanged;
+import dev.kaantopcu.kasa.core.ledger.Transaction;
 import dev.kaantopcu.kasa.core.money.Money;
 
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Currency;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 final class AccountRows {
 
@@ -33,7 +37,7 @@ final class AccountRows {
             INSERT INTO kasa.held_accounts (position, account_id)
             VALUES (?, ?)
             """;
-    private static final String FIND = """
+    private static final String SELECT_STATE = """
             SELECT a.id, a.currency, a.normal_balance, a.balance_policy, a.overdraft_limit,
                    coalesce((SELECT s.status FROM kasa.account_status_changes s
                              WHERE s.account_id = a.id
@@ -43,8 +47,9 @@ final class AccountRows {
                              WHERE e.account_id = a.id
                              ORDER BY e.transaction_position DESC, e.line DESC LIMIT 1), 0) AS balance
             FROM kasa.accounts a
-            WHERE a.id = ?
             """;
+    private static final String FIND = SELECT_STATE + "WHERE a.id = ?";
+    private static final String FIND_ALL = SELECT_STATE + "WHERE a.id = ANY (?)";
 
     private AccountRows() {
     }
@@ -66,6 +71,15 @@ final class AccountRows {
 
     static Optional<AccountState> find(Sql sql, AccountId id) {
         return sql.queryForOne(FIND, AccountRows::stateOf, id.value());
+    }
+
+    static Map<AccountId, AccountState> findAll(Sql sql, Transaction transaction) {
+        String[] ids = transaction.entries().stream()
+                .map(entry -> entry.account().id().value())
+                .distinct()
+                .toArray(String[]::new);
+        return sql.queryForList(FIND_ALL, AccountRows::stateOf, (Object) ids).stream()
+                .collect(Collectors.toMap(state -> state.account().id(), Function.identity()));
     }
 
     static Account accountOf(ResultSet row) throws SQLException {

@@ -8,8 +8,11 @@ import dev.kaantopcu.kasa.core.ledger.AccountStatusChanged;
 import dev.kaantopcu.kasa.core.ledger.ChainTip;
 import dev.kaantopcu.kasa.core.ledger.IdempotencyKey;
 import dev.kaantopcu.kasa.core.ledger.PostedTransaction;
+import dev.kaantopcu.kasa.core.ledger.RefundChain;
+import dev.kaantopcu.kasa.core.ledger.Transaction;
 
 import java.sql.Connection;
+import java.util.Map;
 import java.util.Optional;
 
 final class PostgresWriteStore {
@@ -37,6 +40,14 @@ final class PostgresWriteStore {
     public void markHeld(AccountMarkedHeld marked) {
         long position = ChainRows.append(sql, marked);
         AccountRows.insertMarkingHeld(sql, position, marked.accountId());
+    }
+
+    public Map<AccountId, AccountState> accountsOf(Transaction transaction) {
+        return AccountRows.findAll(sql, transaction);
+    }
+
+    public Optional<RefundChain> refundChainOf(IdempotencyKey original) {
+        return TransactionRows.refundChainOf(sql, original);
     }
 
     public Optional<PostedTransaction> findPosted(IdempotencyKey key) {

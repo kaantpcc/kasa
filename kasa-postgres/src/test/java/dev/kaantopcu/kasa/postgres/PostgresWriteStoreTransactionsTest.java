@@ -8,6 +8,7 @@ import dev.kaantopcu.kasa.core.ledger.ChainTip;
 import dev.kaantopcu.kasa.core.ledger.Hash;
 import dev.kaantopcu.kasa.core.ledger.IdempotencyKey;
 import dev.kaantopcu.kasa.core.ledger.PostedTransaction;
+import dev.kaantopcu.kasa.core.ledger.RefundChain;
 import dev.kaantopcu.kasa.core.ledger.Transaction;
 import dev.kaantopcu.kasa.core.money.Money;
 import org.junit.jupiter.api.AfterEach;
@@ -155,9 +156,49 @@ class PostgresWriteStoreTransactionsTest {
                 .containsExactly("cash 10.00", "cash 15.00", "cash 17.00", "seller:42:wallet 17.00");
     }
 
+    @Test
+    void findsNoRefundChainWhenOriginalIsUnknown() {
+        assertThat(store.refundChainOf(new IdempotencyKey("order-1"))).isEmpty();
+    }
+
+    @Test
+    void findsEmptyRefundChainWhenOriginalHasNoRefunds() {
+        openAccounts();
+        Transaction order = payment("order-1", "100.00").build();
+        store.append(posted(order, 3));
+
+        assertThat(store.refundChainOf(order.idempotencyKey())).contains(new RefundChain(order, List.of()));
+    }
+
+    @Test
+    void findsRefundsOfRefundsInRefundChain() {
+        openAccounts();
+        Transaction order = payment("order-1", "100.00").build();
+        Transaction refund = refund("refund-1", "order-1", "60.00");
+        Transaction refundUndone = payment("refund-1-undone", "20.00").refundOf("refund-1").build();
+        Transaction otherOrder = payment("order-2", "50.00").build();
+        Transaction secondRefund = refund("refund-2", "order-1", "10.00");
+        List<Transaction> recorded = List.of(order, refund, refundUndone, otherOrder,
+                refund("refund-3", "order-2", "5.00"), secondRefund);
+        for (int i = 0; i < recorded.size(); i++) {
+            store.append(posted(recorded.get(i), i + 3));
+        }
+
+        assertThat(store.refundChainOf(order.idempotencyKey()))
+                .contains(new RefundChain(order, List.of(refund, refundUndone, secondRefund)));
+    }
+
     private void openAccounts() {
         store.open(new AccountOpened(CASH, RECORDED_AT, hash(0), hash(1)));
         store.open(new AccountOpened(WALLET, RECORDED_AT, hash(1), hash(2)));
+    }
+
+    private static Transaction refund(String key, String original, String amount) {
+        return Transaction.builder(key)
+                .debit(WALLET, Money.of(amount, TRY))
+                .credit(CASH, Money.of(amount, TRY))
+                .refundOf(original)
+                .build();
     }
 
     private static Transaction.Builder payment(String key, String amount) {

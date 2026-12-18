@@ -1,6 +1,7 @@
 package dev.kaantopcu.kasa.postgres;
 
 import dev.kaantopcu.kasa.core.account.Account;
+import dev.kaantopcu.kasa.core.account.AccountId;
 import dev.kaantopcu.kasa.core.account.AccountStatus;
 import dev.kaantopcu.kasa.core.account.BalancePolicy;
 import dev.kaantopcu.kasa.core.ledger.AccountMarkedHeld;
@@ -8,6 +9,7 @@ import dev.kaantopcu.kasa.core.ledger.AccountOpened;
 import dev.kaantopcu.kasa.core.ledger.AccountState;
 import dev.kaantopcu.kasa.core.ledger.AccountStatusChanged;
 import dev.kaantopcu.kasa.core.ledger.Hash;
+import dev.kaantopcu.kasa.core.ledger.Transaction;
 import dev.kaantopcu.kasa.core.money.Money;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +27,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.execute;
@@ -106,6 +109,38 @@ class PostgresWriteStoreAccountsTest {
         execute(connection, INSERT_ENTRY, 3, 1, WALLET.id().value(), "CREDIT", amount("150.50"), amount("250.50"));
 
         assertThat(store.findAccount(WALLET.id())).map(AccountState::balance).contains(Money.of("250.50", TRY));
+    }
+
+    @Test
+    void findsOnlyOpenedAccountsOfTransaction() {
+        Account cash = Account.debitNormal("cash", TRY, BalancePolicy.unlimited());
+        store.open(opening(WALLET, 1));
+
+        Map<AccountId, AccountState> found = store.accountsOf(Transaction.builder("order-1")
+                .debit(cash, Money.of("100.00", TRY))
+                .credit(WALLET, Money.of("100.00", TRY))
+                .build());
+
+        assertThat(found).containsOnly(
+                Map.entry(WALLET.id(), new AccountState(WALLET, AccountStatus.OPEN, false, Money.zero(TRY))));
+    }
+
+    @Test
+    void findsStateOfEveryAccountOfTransactionOnce() {
+        Account cash = Account.debitNormal("cash", TRY, BalancePolicy.unlimited());
+        store.open(opening(WALLET, 1));
+        store.open(opening(cash, 2));
+        store.changeStatus(statusChange(AccountStatus.FROZEN, 3));
+
+        Map<AccountId, AccountState> found = store.accountsOf(Transaction.builder("order-1")
+                .debit(cash, Money.of("60.00", TRY))
+                .debit(cash, Money.of("40.00", TRY))
+                .credit(WALLET, Money.of("100.00", TRY))
+                .build());
+
+        assertThat(found).containsOnly(
+                Map.entry(cash.id(), new AccountState(cash, AccountStatus.OPEN, false, Money.zero(TRY))),
+                Map.entry(WALLET.id(), new AccountState(WALLET, AccountStatus.FROZEN, false, Money.zero(TRY))));
     }
 
     @Test
