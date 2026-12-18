@@ -13,8 +13,11 @@ import dev.kaantopcu.kasa.core.money.Money;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 final class TransactionRows {
 
@@ -30,19 +33,27 @@ final class TransactionRows {
                              WHERE e.account_id = ?
                              ORDER BY e.transaction_position DESC, e.line DESC LIMIT 1), 0) + ?
             """;
-    private static final String FIND_TRANSACTION = """
-            SELECT t.position, t.requested_value_date, t.value_date, t.description, t.refund_of,
+    private static final String SELECT_TRANSACTION = """
+            SELECT t.position, t.idempotency_key, t.requested_value_date, t.value_date, t.description, t.refund_of,
                    c.recorded_at, c.previous_hash, c.hash
             FROM kasa.transactions t
             JOIN kasa.chain_records c ON c.position = t.position
-            WHERE t.idempotency_key = ?
             """;
-    private static final String FIND_ENTRIES = """
-            SELECT a.id, a.currency, a.normal_balance, a.balance_policy, a.overdraft_limit, e.side, e.amount
+    private static final String FIND_TRANSACTION = SELECT_TRANSACTION + "WHERE t.idempotency_key = ?";
+    private static final String FIND_TRANSACTIONS_AT = SELECT_TRANSACTION + "WHERE t.position = ANY (?)";
+    private static final String SELECT_ENTRIES = """
+            SELECT e.transaction_position, a.id, a.currency, a.normal_balance, a.balance_policy, a.overdraft_limit,
+                   e.side, e.amount
             FROM kasa.entries e
             JOIN kasa.accounts a ON a.id = e.account_id
+            """;
+    private static final String FIND_ENTRIES = SELECT_ENTRIES + """
             WHERE e.transaction_position = ?
             ORDER BY e.line
+            """;
+    private static final String FIND_ENTRIES_AT = SELECT_ENTRIES + """
+            WHERE e.transaction_position = ANY (?)
+            ORDER BY e.transaction_position, e.line
             """;
     private static final String REFUND_KEYS = """
             WITH RECURSIVE refunds (idempotency_key, position) AS (
@@ -74,7 +85,20 @@ final class TransactionRows {
     }
 
     static Optional<PostedTransaction> find(Sql sql, IdempotencyKey key) {
-        return sql.queryForOne(FIND_TRANSACTION, row -> postedOf(sql, key, row), key.value());
+        return sql.queryForOne(FIND_TRANSACTION, row -> postedOf(row, entriesAt(sql, row.getLong("position"))),
+                key.value());
+    }
+
+    static Map<Long, PostedTransaction> findAt(Sql sql, Collection<Long> positions) {
+        Long[] wanted = positions.toArray(Long[]::new);
+        Map<Long, List<Entry>> entriesByPosition = sql.queryForList(FIND_ENTRIES_AT,
+                        row -> Map.entry(row.getLong("transaction_position"), entryOf(row)), (Object) wanted).stream()
+                .collect(Collectors.groupingBy(Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
+        return sql.queryForList(FIND_TRANSACTIONS_AT, row -> {
+                    long position = row.getLong("position");
+                    return Map.entry(position, postedOf(row, entriesByPosition.get(position)));
+                }, (Object) wanted).stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     static Optional<RefundChain> refundChainOf(Sql sql, IdempotencyKey original) {
@@ -94,9 +118,12 @@ final class TransactionRows {
                 accountId, entry.balanceChange().amount());
     }
 
-    private static PostedTransaction postedOf(Sql sql, IdempotencyKey key, ResultSet row) throws SQLException {
-        List<Entry> entries = sql.queryForList(FIND_ENTRIES, TransactionRows::entryOf, row.getLong("position"));
-        Transaction transaction = new Transaction(key, entries,
+    private static List<Entry> entriesAt(Sql sql, long position) {
+        return sql.queryForList(FIND_ENTRIES, TransactionRows::entryOf, position);
+    }
+
+    private static PostedTransaction postedOf(ResultSet row, List<Entry> entries) throws SQLException {
+        Transaction transaction = new Transaction(new IdempotencyKey(row.getString("idempotency_key")), entries,
                 Optional.ofNullable(row.getObject("requested_value_date", LocalDate.class)),
                 Optional.ofNullable(row.getString("description")),
                 Optional.ofNullable(row.getString("refund_of")).map(IdempotencyKey::new));

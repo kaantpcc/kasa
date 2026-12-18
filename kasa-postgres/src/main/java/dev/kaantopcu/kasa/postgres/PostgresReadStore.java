@@ -1,9 +1,15 @@
 package dev.kaantopcu.kasa.postgres;
 
+import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.AccountId;
 import dev.kaantopcu.kasa.core.ledger.AccountState;
+import dev.kaantopcu.kasa.core.ledger.Entry;
+import dev.kaantopcu.kasa.core.ledger.StatementLine;
+import dev.kaantopcu.kasa.core.ledger.TrialBalanceLine;
+import dev.kaantopcu.kasa.core.money.Money;
 
 import java.sql.Connection;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,5 +27,21 @@ final class PostgresReadStore {
 
     public List<AccountState> accountsWithin(AccountId branch) {
         return AccountRows.findWithin(sql, branch);
+    }
+
+    public Money balanceBefore(Account account, Instant before) {
+        return EntryRows.balanceBefore(sql, account, before);
+    }
+
+    public List<Entry> entriesOf(Account account) {
+        return EntryRows.entriesOf(sql, account);
+    }
+
+    public List<StatementLine> statementLines(Account account, Instant from, Instant to) {
+        return EntryRows.statementLines(sql, account, from, to);
+    }
+
+    public List<TrialBalanceLine> totalsBefore(Instant before) {
+        return EntryRows.totalsBefore(sql, before);
     }
 }
