@@ -4,6 +4,8 @@ import dev.kaantopcu.kasa.core.ledger.AccountMarkedHeld;
 import dev.kaantopcu.kasa.core.ledger.AccountOpened;
 import dev.kaantopcu.kasa.core.ledger.AccountStatusChanged;
 import dev.kaantopcu.kasa.core.ledger.ChainRecord;
+import dev.kaantopcu.kasa.core.ledger.ChainTip;
+import dev.kaantopcu.kasa.core.ledger.Hash;
 import dev.kaantopcu.kasa.core.ledger.PostedTransaction;
 
 final class ChainRows {
@@ -14,6 +16,12 @@ final class ChainRows {
             FROM kasa.chain_records
             RETURNING position
             """;
+    private static final String TIP = """
+            SELECT hash, recorded_at
+            FROM kasa.chain_records
+            ORDER BY position DESC
+            LIMIT 1
+            """;
 
     private ChainRows() {
     }
@@ -22,6 +30,11 @@ final class ChainRows {
         return sql.queryForOne(APPEND, row -> row.getLong("position"), kindOf(chainRecord),
                         chainRecord.recordedAt(), chainRecord.previousHash().value(), chainRecord.hash().value())
                 .orElseThrow();
+    }
+
+    static ChainTip tip(Sql sql) {
+        return sql.queryForOne(TIP, row -> new ChainTip(new Hash(row.getString("hash")), Sql.instantOf(row, "recorded_at")))
+                .orElse(ChainTip.EMPTY);
     }
 
     private static String kindOf(ChainRecord chainRecord) {

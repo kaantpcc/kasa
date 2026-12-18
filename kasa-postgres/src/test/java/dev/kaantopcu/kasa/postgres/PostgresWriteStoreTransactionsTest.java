@@ -1,0 +1,188 @@
+package dev.kaantopcu.kasa.postgres;
+
+import dev.kaantopcu.kasa.core.account.Account;
+import dev.kaantopcu.kasa.core.account.BalancePolicy;
+import dev.kaantopcu.kasa.core.ledger.AccountOpened;
+import dev.kaantopcu.kasa.core.ledger.AccountState;
+import dev.kaantopcu.kasa.core.ledger.ChainTip;
+import dev.kaantopcu.kasa.core.ledger.Hash;
+import dev.kaantopcu.kasa.core.ledger.IdempotencyKey;
+import dev.kaantopcu.kasa.core.ledger.PostedTransaction;
+import dev.kaantopcu.kasa.core.ledger.Transaction;
+import dev.kaantopcu.kasa.core.money.Money;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Currency;
+import java.util.List;
+
+import static dev.kaantopcu.kasa.postgres.SchemaFixture.hashAt;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class PostgresWriteStoreTransactionsTest {
+
+    private static final Currency TRY = Currency.getInstance("TRY");
+    private static final Instant RECORDED_AT = Instant.parse("2026-12-18T10:15:30.123456Z");
+    private static final LocalDate VALUE_DATE = LocalDate.of(2026, 12, 18);
+    private static final Account CASH = Account.debitNormal("cash", TRY, BalancePolicy.unlimited());
+    private static final Account WALLET = Account.creditNormal("seller:42:wallet", TRY,
+            BalancePolicy.overdraft(Money.of("500.00", TRY)));
+
+    private Connection connection;
+    private PostgresWriteStore store;
+
+    @BeforeEach
+    void startTransaction() throws SQLException {
+        connection = TestDatabase.migrated().getConnection();
+        connection.setAutoCommit(false);
+        store = new PostgresWriteStore(connection);
+    }
+
+    @AfterEach
+    void rollBack() throws SQLException {
+        connection.rollback();
+        connection.close();
+    }
+
+    @Test
+    void startsWithEmptyChainTip() {
+        assertThat(store.chainTip()).isEqualTo(ChainTip.EMPTY);
+    }
+
+    @Test
+    void movesChainTipToLatestRecord() {
+        openAccounts();
+        PostedTransaction posted = posted(payment("order-1", "100.00").build(), 3);
+
+        store.append(posted);
+
+        assertThat(store.chainTip()).isEqualTo(new ChainTip(posted.hash(), RECORDED_AT));
+    }
+
+    @Test
+    void findsNothingForKeyThatWasNotRecorded() {
+        assertThat(store.findPosted(new IdempotencyKey("order-1"))).isEmpty();
+    }
+
+    @Test
+    void findsTransactionExactlyAsRecorded() {
+        openAccounts();
+        PostedTransaction posted = posted(payment("order-1", "100.00")
+                .valueDate(LocalDate.of(2026, 12, 17))
+                .description("Order 1")
+                .build(), 3);
+
+        store.append(posted);
+
+        assertThat(store.findPosted(new IdempotencyKey("order-1"))).contains(posted);
+    }
+
+    @Test
+    void findsTransactionWithoutOptionalParts() {
+        openAccounts();
+        PostedTransaction posted = posted(payment("order-1", "100.00").build(), 3);
+
+        store.append(posted);
+
+        assertThat(store.findPosted(new IdempotencyKey("order-1"))).contains(posted);
+    }
+
+    @Test
+    void findsRefundWithItsOriginal() {
+        openAccounts();
+        store.append(posted(payment("order-1", "100.00").build(), 3));
+        PostedTransaction refund = posted(Transaction.builder("order-1:refund")
+                .debit(WALLET, Money.of("40.00", TRY))
+                .credit(CASH, Money.of("40.00", TRY))
+                .refundOf("order-1")
+                .build(), 4);
+
+        store.append(refund);
+
+        assertThat(store.findPosted(new IdempotencyKey("order-1:refund"))).contains(refund);
+    }
+
+    @Test
+    void keepsEntriesInTheirOrder() {
+        openAccounts();
+        PostedTransaction posted = posted(Transaction.builder("order-1")
+                .credit(WALLET, Money.of("15.00", TRY))
+                .debit(CASH, Money.of("10.00", TRY))
+                .debit(CASH, Money.of("5.00", TRY))
+                .build(), 3);
+
+        store.append(posted);
+
+        assertThat(store.findPosted(new IdempotencyKey("order-1")))
+                .map(found -> found.transaction().entries())
+                .contains(posted.transaction().entries());
+    }
+
+    @Test
+    void movesBalancesInNormalDirectionOfEachAccount() {
+        openAccounts();
+        store.append(posted(payment("order-1", "100.00").build(), 3));
+        store.append(posted(Transaction.builder("order-1:refund")
+                .debit(WALLET, Money.of("30.00", TRY))
+                .credit(CASH, Money.of("30.00", TRY))
+                .refundOf("order-1")
+                .build(), 4));
+
+        assertThat(store.findAccount(CASH.id())).map(AccountState::balance).contains(Money.of("70.00", TRY));
+        assertThat(store.findAccount(WALLET.id())).map(AccountState::balance).contains(Money.of("70.00", TRY));
+    }
+
+    @Test
+    void keepsBalanceAfterEveryLineWhenAccountRepeats() throws SQLException {
+        openAccounts();
+
+        store.append(posted(Transaction.builder("order-1")
+                .debit(CASH, Money.of("10.00", TRY))
+                .debit(CASH, Money.of("5.00", TRY))
+                .debit(CASH, Money.of("2.00", TRY))
+                .credit(WALLET, Money.of("17.00", TRY))
+                .build(), 3));
+
+        assertThat(balancesAfterEachLine())
+                .containsExactly("cash 10.00", "cash 15.00", "cash 17.00", "seller:42:wallet 17.00");
+    }
+
+    private void openAccounts() {
+        store.open(new AccountOpened(CASH, RECORDED_AT, hash(0), hash(1)));
+        store.open(new AccountOpened(WALLET, RECORDED_AT, hash(1), hash(2)));
+    }
+
+    private static Transaction.Builder payment(String key, String amount) {
+        return Transaction.builder(key)
+                .debit(CASH, Money.of(amount, TRY))
+                .credit(WALLET, Money.of(amount, TRY));
+    }
+
+    private static PostedTransaction posted(Transaction transaction, long position) {
+        return new PostedTransaction(transaction, RECORDED_AT, VALUE_DATE, hash(position - 1), hash(position));
+    }
+
+    private static Hash hash(long position) {
+        return new Hash(hashAt(position));
+    }
+
+    private List<String> balancesAfterEachLine() throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT account_id, balance_after FROM kasa.entries ORDER BY transaction_position, line");
+             ResultSet rows = statement.executeQuery()) {
+            List<String> balances = new ArrayList<>();
+            while (rows.next()) {
+                balances.add(rows.getString("account_id") + " " + rows.getBigDecimal("balance_after"));
+            }
+            return balances;
+        }
+    }
+}

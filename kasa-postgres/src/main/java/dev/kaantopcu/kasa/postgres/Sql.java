@@ -7,6 +7,8 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -33,6 +35,23 @@ final class Sql {
         } catch (SQLException e) {
             throw rejected(e);
         }
+    }
+
+    <T> List<T> queryForList(String query, RowReader<T> reader, Object... values) {
+        try (PreparedStatement prepared = prepare(query, values);
+             ResultSet rows = prepared.executeQuery()) {
+            List<T> results = new ArrayList<>();
+            while (rows.next()) {
+                results.add(reader.read(rows));
+            }
+            return results;
+        } catch (SQLException e) {
+            throw rejected(e);
+        }
+    }
+
+    static Instant instantOf(ResultSet row, String column) throws SQLException {
+        return row.getObject(column, OffsetDateTime.class).toInstant();
     }
 
     private PreparedStatement prepare(String sql, Object... values) throws SQLException {

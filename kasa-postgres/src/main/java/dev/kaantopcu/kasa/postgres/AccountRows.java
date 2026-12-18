@@ -68,12 +68,16 @@ final class AccountRows {
         return sql.queryForOne(FIND, AccountRows::stateOf, id.value());
     }
 
-    private static AccountState stateOf(ResultSet row) throws SQLException {
+    static Account accountOf(ResultSet row) throws SQLException {
         Currency currency = Currency.getInstance(row.getString("currency"));
-        Account account = new Account(new AccountId(row.getString("id")), currency,
+        return new Account(new AccountId(row.getString("id")), currency,
                 Side.valueOf(row.getString("normal_balance")), policyOf(row, currency));
+    }
+
+    private static AccountState stateOf(ResultSet row) throws SQLException {
+        Account account = accountOf(row);
         return new AccountState(account, AccountStatus.valueOf(row.getString("status")), row.getBoolean("held"),
-                new Money(row.getBigDecimal("balance"), currency));
+                new Money(row.getBigDecimal("balance"), account.currency()));
     }
 
     private static BalancePolicy policyOf(ResultSet row, Currency currency) throws SQLException {
