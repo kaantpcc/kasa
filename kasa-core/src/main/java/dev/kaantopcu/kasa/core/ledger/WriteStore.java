@@ -104,14 +104,16 @@ public interface WriteStore {
     Optional<HoldState> findHold(IdempotencyKey key);
 
     /**
-     * Saves a newly placed hold as active. If a hold with the same key is already saved, nothing changes.
+     * Saves a newly placed hold as active. The ledger calls this only after appending the transaction that places
+     * the hold. If a hold with the same key is already saved, nothing changes.
      *
      * @param hold the hold
      */
     void remember(Hold hold);
 
     /**
-     * Marks a saved hold as captured or released, so it is no longer active.
+     * Marks a saved hold as captured or released, so it is no longer active. The ledger calls this only after
+     * appending the hold's capture or release.
      *
      * @param hold the hold
      */

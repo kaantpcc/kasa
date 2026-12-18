@@ -145,10 +145,11 @@ abstract class WriteStoreContractTest {
     @Test
     void countsOnlyActiveHoldsOfAccount() {
         Hold otherHold = holdOf("payout-2-hold");
-        store.remember(HOLD);
-        store.remember(otherHold);
+        openHeldAccount();
+        place(HOLD);
+        place(otherHold);
 
-        store.settle(HOLD);
+        release(HOLD);
 
         assertThat(store.activeHoldsFrom(SELLER_WALLET.id())).isEqualTo(1);
         assertThat(store.activeHoldsFrom(CUSTOMER_PAYMENTS.id())).isZero();
@@ -158,8 +159,9 @@ abstract class WriteStoreContractTest {
 
     @Test
     void doesNotReactivateSettledHoldThatIsRememberedAgain() {
-        store.remember(HOLD);
-        store.settle(HOLD);
+        openHeldAccount();
+        place(HOLD);
+        release(HOLD);
 
         store.remember(HOLD);
 
@@ -169,6 +171,21 @@ abstract class WriteStoreContractTest {
 
     private PostedTransaction append(Transaction transaction) {
         return PostingFixture.append(store, transaction, RECORDED_AT);
+    }
+
+    private void openHeldAccount() {
+        PostingFixture.openAccount(store, HELD, RECORDED_AT);
+        PostingFixture.markHeld(store, HELD.id(), RECORDED_AT);
+    }
+
+    private void place(Hold hold) {
+        append(hold.place());
+        store.remember(hold);
+    }
+
+    private void release(Hold hold) {
+        append(hold.release());
+        store.settle(hold);
     }
 
     private static Hold holdOf(String key) {

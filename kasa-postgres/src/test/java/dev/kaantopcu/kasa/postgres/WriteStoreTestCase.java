@@ -18,20 +18,20 @@ abstract class WriteStoreTestCase {
     static final Currency TRY = Currency.getInstance("TRY");
     static final Instant RECORDED_AT = Instant.parse("2026-12-18T10:15:30.123456Z");
 
+    private final TestTransactions transactions = new TestTransactions();
+
     Connection connection;
     PostgresWriteStore store;
 
     @BeforeEach
     void startTransaction() throws SQLException {
-        connection = TestDatabase.migrated().getConnection();
-        connection.setAutoCommit(false);
+        connection = transactions.begin();
         store = new PostgresWriteStore(connection);
     }
 
     @AfterEach
     void rollBack() throws SQLException {
-        connection.rollback();
-        connection.close();
+        transactions.rollBackAll();
     }
 
     static AccountOpened opening(Account account, long position) {
