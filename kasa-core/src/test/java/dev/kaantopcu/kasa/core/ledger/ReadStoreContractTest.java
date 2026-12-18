@@ -127,9 +127,12 @@ abstract class ReadStoreContractTest {
         Hold second = holdOf("payout-2-hold");
         Hold third = holdOf("payout-3-hold");
         store.write(data -> {
-            data.remember(settled);
-            data.remember(second);
-            data.remember(third);
+            PostingFixture.markHeld(data, HELD.id(), NINE);
+            for (Hold hold : List.of(settled, second, third)) {
+                PostingFixture.append(data, hold.place(), NINE);
+                data.remember(hold);
+            }
+            PostingFixture.append(data, settled.release(), TEN);
             data.settle(settled);
         });
 

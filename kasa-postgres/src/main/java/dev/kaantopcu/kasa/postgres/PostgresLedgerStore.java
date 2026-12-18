@@ -1,0 +1,71 @@
+package dev.kaantopcu.kasa.postgres;
+
+import dev.kaantopcu.kasa.core.ledger.LedgerStore;
+import dev.kaantopcu.kasa.core.ledger.ReadStore;
+import dev.kaantopcu.kasa.core.ledger.WriteStore;
+
+import javax.sql.DataSource;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+/**
+ * A {@link LedgerStore} that keeps a ledger in PostgreSQL 15 or later.
+ *
+ * <pre>{@code
+ * Ledger ledger = new StoreLedger(new PostgresLedgerStore(dataSource), Clock.systemUTC());
+ * }</pre>
+ *
+ * <p>The tables live in the {@code kasa} schema and must exist before the store is used. The SQL scripts that
+ * create them are in this jar under {@code db/migration/kasa}. The store only ever inserts rows.
+ *
+ * <p>Each read and each write borrows one connection from the data source and closes it when done, so a
+ * connection pool is recommended. A write runs in one transaction. A read runs in a read-only
+ * {@code REPEATABLE READ} transaction, so everything it reads comes from one snapshot of the data. The
+ * connection's auto-commit setting is put back as it was.
+ *
+ * <p>This class may change before version 1.0.
+ */
+public final class PostgresLedgerStore implements LedgerStore {
+
+    private final Transactions transactions;
+
+    /**
+     * Creates a store that keeps the ledger in the database behind a data source.
+     *
+     * @param dataSource where the {@code kasa} tables are
+     * @throws NullPointerException if {@code dataSource} is {@code null}
+     */
+    public PostgresLedgerStore(DataSource dataSource) {
+        this.transactions = new Transactions(dataSource);
+    }
+
+    /**
+     * Runs a query in a read-only transaction that sees one snapshot of the data.
+     *
+     * @param query the query to run
+     * @param <T>   the type of the result
+     * @return what the query returned
+     * @throws PostgresStoreException if the database cannot complete the transaction
+     * @throws NullPointerException   if {@code query} is {@code null}
+     */
+    @Override
+    public <T> T read(Function<ReadStore, T> query) {
+        Objects.requireNonNull(query, "query");
+        return transactions.inReadOnlyTransaction(connection -> query.apply(new PostgresReadStore(connection)));
+    }
+
+    /**
+     * Runs a change in one transaction: it is committed when the change returns, and rolled back if the change
+     * throws, in which case the same exception is thrown again.
+     *
+     * @param change the change to run
+     * @throws PostgresStoreException if the database cannot complete the transaction
+     * @throws NullPointerException   if {@code change} is {@code null}
+     */
+    @Override
+    public void write(Consumer<WriteStore> change) {
+        Objects.requireNonNull(change, "change");
+        transactions.inTransaction(connection -> change.accept(new PostgresWriteStore(connection)));
+    }
+}
