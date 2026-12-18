@@ -2,56 +2,30 @@ package dev.kaantopcu.kasa.postgres;
 
 import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.BalancePolicy;
-import dev.kaantopcu.kasa.core.ledger.AccountOpened;
 import dev.kaantopcu.kasa.core.ledger.AccountState;
 import dev.kaantopcu.kasa.core.ledger.ChainTip;
-import dev.kaantopcu.kasa.core.ledger.Hash;
 import dev.kaantopcu.kasa.core.ledger.IdempotencyKey;
 import dev.kaantopcu.kasa.core.ledger.PostedTransaction;
 import dev.kaantopcu.kasa.core.ledger.RefundChain;
 import dev.kaantopcu.kasa.core.ledger.Transaction;
 import dev.kaantopcu.kasa.core.money.Money;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Currency;
 import java.util.List;
 
-import static dev.kaantopcu.kasa.postgres.SchemaFixture.hashAt;
 import static org.assertj.core.api.Assertions.assertThat;
 
-class PostgresWriteStoreTransactionsTest {
+class PostgresWriteStoreTransactionsTest extends WriteStoreTestCase {
 
-    private static final Currency TRY = Currency.getInstance("TRY");
-    private static final Instant RECORDED_AT = Instant.parse("2026-12-18T10:15:30.123456Z");
     private static final LocalDate VALUE_DATE = LocalDate.of(2026, 12, 18);
     private static final Account CASH = Account.debitNormal("cash", TRY, BalancePolicy.unlimited());
     private static final Account WALLET = Account.creditNormal("seller:42:wallet", TRY,
             BalancePolicy.overdraft(Money.of("500.00", TRY)));
-
-    private Connection connection;
-    private PostgresWriteStore store;
-
-    @BeforeEach
-    void startTransaction() throws SQLException {
-        connection = TestDatabase.migrated().getConnection();
-        connection.setAutoCommit(false);
-        store = new PostgresWriteStore(connection);
-    }
-
-    @AfterEach
-    void rollBack() throws SQLException {
-        connection.rollback();
-        connection.close();
-    }
 
     @Test
     void startsWithEmptyChainTip() {
@@ -189,8 +163,8 @@ class PostgresWriteStoreTransactionsTest {
     }
 
     private void openAccounts() {
-        store.open(new AccountOpened(CASH, RECORDED_AT, hash(0), hash(1)));
-        store.open(new AccountOpened(WALLET, RECORDED_AT, hash(1), hash(2)));
+        store.open(opening(CASH, 1));
+        store.open(opening(WALLET, 2));
     }
 
     private static Transaction refund(String key, String original, String amount) {
@@ -209,10 +183,6 @@ class PostgresWriteStoreTransactionsTest {
 
     private static PostedTransaction posted(Transaction transaction, long position) {
         return new PostedTransaction(transaction, RECORDED_AT, VALUE_DATE, hash(position - 1), hash(position));
-    }
-
-    private static Hash hash(long position) {
-        return new Hash(hashAt(position));
     }
 
     private List<String> balancesAfterEachLine() throws SQLException {

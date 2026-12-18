@@ -48,6 +48,11 @@ final class AccountRows {
                              ORDER BY e.transaction_position DESC, e.line DESC LIMIT 1), 0) AS balance
             FROM kasa.accounts a
             """;
+    private static final String FIND_DEFINITION = """
+            SELECT id, currency, normal_balance, balance_policy, overdraft_limit
+            FROM kasa.accounts
+            WHERE id = ?
+            """;
     private static final String FIND = SELECT_STATE + "WHERE a.id = ?";
     private static final String FIND_ALL = SELECT_STATE + "WHERE a.id = ANY (?)";
 
@@ -80,6 +85,10 @@ final class AccountRows {
                 .toArray(String[]::new);
         return sql.queryForList(FIND_ALL, AccountRows::stateOf, (Object) ids).stream()
                 .collect(Collectors.toMap(state -> state.account().id(), Function.identity()));
+    }
+
+    static Account definitionOf(Sql sql, String id) {
+        return sql.queryForOne(FIND_DEFINITION, AccountRows::accountOf, id).orElseThrow();
     }
 
     static Account accountOf(ResultSet row) throws SQLException {
