@@ -28,6 +28,18 @@ class SqlTest {
         }
     }
 
+    @Test
+    void reportsFailedQueryAsStoreFailure() throws SQLException {
+        try (Connection connection = TestDatabase.migrated().getConnection()) {
+            Sql sql = new Sql(connection);
+
+            assertThatThrownBy(() -> sql.queryForList("SELECT * FROM kasa.missing", row -> row.getString(1)))
+                    .isInstanceOf(PostgresStoreException.class)
+                    .cause()
+                    .isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("42P01"));
+        }
+    }
+
     private static Connection recordingStatements(Connection connection, List<PreparedStatement> prepared) {
         return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[] {Connection.class},
                 (proxy, method, arguments) -> {
