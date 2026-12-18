@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.count;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.execute;
@@ -89,6 +90,55 @@ class TransactionsTest {
         assertThatThrownBy(() -> Transactions.commitOrRollBack(connection, Connection::close))
                 .isInstanceOf(SQLException.class)
                 .satisfies(failure -> assertThat(failure.getSuppressed()).hasSize(1));
+    }
+
+    @Test
+    void restoresAutoCommitOfConnectionAfterWork() throws SQLException {
+        try (Connection connection = database.getConnection()) {
+            Transactions.commitOrRollBack(connection, open -> execute(open, WRITE_PROBE));
+
+            assertThat(connection.getAutoCommit()).isTrue();
+        }
+    }
+
+    @Test
+    void restoresAutoCommitOfConnectionAfterFailure() throws SQLException {
+        try (Connection connection = database.getConnection()) {
+            assertThatThrownBy(() -> Transactions.commitOrRollBack(connection, open -> {
+                throw new IllegalStateException("rule broken");
+            })).isInstanceOf(IllegalStateException.class);
+
+            assertThat(connection.getAutoCommit()).isTrue();
+        }
+    }
+
+    @Test
+    void readsEverythingFromOneSnapshot() throws SQLException {
+        List<Long> counts = transactions.inReadOnlyTransaction(connection -> {
+            long before = count(connection, COUNT_PROBES);
+            writeProbeOnOtherConnection();
+            return List.of(before, count(connection, COUNT_PROBES));
+        });
+
+        assertThat(counts).containsExactly(0L, 0L);
+        assertThat(probes()).isEqualTo(1);
+    }
+
+    @Test
+    void refusesToWriteInReadOnlyTransaction() {
+        assertThatThrownBy(() -> transactions.inReadOnlyTransaction(connection -> {
+            execute(connection, WRITE_PROBE);
+            return null;
+        }))
+                .isInstanceOf(PostgresStoreException.class)
+                .cause()
+                .isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("25006"));
+    }
+
+    private void writeProbeOnOtherConnection() throws SQLException {
+        try (Connection other = database.getConnection()) {
+            execute(other, WRITE_PROBE);
+        }
     }
 
     private long probes() throws SQLException {
