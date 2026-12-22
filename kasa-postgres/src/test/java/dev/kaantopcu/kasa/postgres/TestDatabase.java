@@ -45,9 +45,16 @@ final class TestDatabase {
         try (Connection connection = dataSource().getConnection(); Statement statement = connection.createStatement()) {
             statement.execute("CREATE DATABASE " + name);
         }
-        PGSimpleDataSource created = dataSourceWithPassword(POSTGRES.getPassword());
-        created.setDatabaseName(name);
-        return created;
+        return dataSource(name, POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+
+    static DataSource dataSource(String database, String user, String password) {
+        PGSimpleDataSource dataSource = new PGSimpleDataSource();
+        dataSource.setUrl(POSTGRES.getJdbcUrl());
+        dataSource.setDatabaseName(database);
+        dataSource.setUser(user);
+        dataSource.setPassword(password);
+        return dataSource;
     }
 
     static void installKasa(DataSource dataSource) {

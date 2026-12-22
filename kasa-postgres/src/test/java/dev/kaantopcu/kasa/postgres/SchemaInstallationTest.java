@@ -19,6 +19,7 @@ import java.time.ZoneOffset;
 import java.util.Currency;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SchemaInstallationTest {
 
@@ -46,6 +47,16 @@ class SchemaInstallationTest {
         }
 
         assertLedgerWorksOn(shop);
+    }
+
+    @Test
+    void explainsWhatToDoWhenTablesAreMissing() throws SQLException {
+        DataSource shop = TestDatabase.createDatabase("shop_without_tables");
+        StoreLedger ledger = new StoreLedger(new PostgresLedgerStore(shop), CLOCK);
+
+        assertThatThrownBy(() -> ledger.open(WALLET))
+                .isInstanceOf(PostgresStoreException.class)
+                .hasMessageContaining("Run the SQL scripts from kasa/schema");
     }
 
     private static void assertLedgerWorksOn(DataSource dataSource) {
