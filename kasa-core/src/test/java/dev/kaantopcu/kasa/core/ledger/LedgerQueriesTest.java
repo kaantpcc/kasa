@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
 
 import static dev.kaantopcu.kasa.core.ledger.PostingFixture.moneyIn;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,11 +45,32 @@ class LedgerQueriesTest {
         assertThatThrownBy(() -> new LedgerQueries(store).verifyChain()).isSameAs(connectionLost);
     }
 
+    @Test
+    void reportsStoredDataThatDisagreesWithIntactChain() {
+        BrokenRecord wrongBalance = new BrokenRecord(3, BrokenRecord.Reason.WRONG_BALANCE);
+
+        assertThat(new LedgerQueries(storeWith(List.of(), wrongBalance)).verifyChain()).contains(wrongBalance);
+    }
+
+    @Test
+    void reportsBrokenChainBeforeStoredDataThatDisagreesWithIt() {
+        PostedTransaction tampered = new PostedTransaction(moneyIn("order-1", "50.00").build(), RECORDED_AT, VALUE_DATE,
+                Hash.GENESIS, Hash.GENESIS);
+        BrokenRecord wrongBalance = new BrokenRecord(1, BrokenRecord.Reason.WRONG_BALANCE);
+
+        assertThat(new LedgerQueries(storeWith(List.of(tampered), wrongBalance)).verifyChain())
+                .contains(new BrokenRecord(1, BrokenRecord.Reason.HASH_MISMATCH));
+    }
+
     private static ReadStore storeWhoseChainThrows(RuntimeException failure) {
-        Iterable<ChainRecord> chain = () -> {
+        return storeWith(() -> {
             throw failure;
-        };
+        }, null);
+    }
+
+    private static ReadStore storeWith(Iterable<ChainRecord> chain, BrokenRecord mismatch) {
         return (ReadStore) Proxy.newProxyInstance(ReadStore.class.getClassLoader(), new Class<?>[] {ReadStore.class},
-                (proxy, method, arguments) -> chain);
+                (proxy, method, arguments) ->
+                        method.getName().equals("chain") ? chain : Optional.ofNullable(mismatch));
     }
 }

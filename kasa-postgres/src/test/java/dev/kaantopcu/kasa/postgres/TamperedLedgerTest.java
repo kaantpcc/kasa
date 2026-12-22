@@ -33,7 +33,9 @@ class TamperedLedgerTest {
     private static final Account PAYMENTS = Account.debitNormal("payments", TRY, BalancePolicy.unlimited());
     private static final Account WALLET = Account.creditNormal("seller:42:wallet", TRY, BalancePolicy.nonNegative());
     private static final long WALLET_OPENING = 2;
+    private static final long FIRST_ORDER = 3;
     private static final long SECOND_ORDER = 4;
+    private static final long THIRD_ORDER = 5;
     private static final long FREEZING = 6;
 
     private final Ledger ledger = new StoreLedger(EmptyLedgerTables.store(),
@@ -87,7 +89,25 @@ class TamperedLedgerTest {
                         new BrokenRecord(SECOND_ORDER, Reason.UNREADABLE)),
                 Arguments.of("status change deleted",
                         "DELETE FROM kasa.account_status_changes",
-                        new BrokenRecord(FREEZING, Reason.UNREADABLE)));
+                        new BrokenRecord(FREEZING, Reason.UNREADABLE)),
+                Arguments.of("latest balance changed", """
+                        UPDATE kasa.entries SET balance_after = 9999
+                        WHERE transaction_position = 5 AND account_id = 'seller:42:wallet'
+                        """,
+                        new BrokenRecord(THIRD_ORDER, Reason.WRONG_BALANCE)),
+                Arguments.of("first balance of a debit account changed",
+                        "UPDATE kasa.entries SET balance_after = 1 WHERE transaction_position = 3 AND account_id = 'payments'",
+                        new BrokenRecord(FIRST_ORDER, Reason.WRONG_BALANCE)),
+                Arguments.of("balance changed together with every later one", """
+                        UPDATE kasa.entries SET balance_after = balance_after + 500
+                        WHERE transaction_position >= 4 AND account_id = 'seller:42:wallet'
+                        """,
+                        new BrokenRecord(SECOND_ORDER, Reason.WRONG_BALANCE)),
+                Arguments.of("balance and a later description changed", """
+                        UPDATE kasa.entries SET balance_after = 9999 WHERE transaction_position = 3;
+                        UPDATE kasa.transactions SET description = 'Changed' WHERE position = 5
+                        """,
+                        new BrokenRecord(THIRD_ORDER, Reason.HASH_MISMATCH)));
     }
 
     private static Transaction order(String key) {

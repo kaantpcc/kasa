@@ -4,6 +4,7 @@ import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.AccountId;
 import dev.kaantopcu.kasa.core.account.HoldableAccount;
 import dev.kaantopcu.kasa.core.ledger.AccountState;
+import dev.kaantopcu.kasa.core.ledger.BrokenRecord;
 import dev.kaantopcu.kasa.core.ledger.ChainRecord;
 import dev.kaantopcu.kasa.core.ledger.Entry;
 import dev.kaantopcu.kasa.core.ledger.Hold;
@@ -72,5 +73,11 @@ final class PostgresReadStore implements ReadStore {
     @Override
     public Iterable<ChainRecord> chain() {
         return new ChainPages(sql, CHAIN_PAGE_SIZE);
+    }
+
+    @Override
+    public Optional<BrokenRecord> firstMismatchWithChain() {
+        return EntryRows.firstWrongBalance(sql)
+                .map(position -> new BrokenRecord(position, BrokenRecord.Reason.WRONG_BALANCE));
     }
 }

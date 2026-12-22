@@ -71,6 +71,10 @@ final class LedgerQueries {
     }
 
     Optional<BrokenRecord> verifyChain() {
+        return firstBrokenInChain().or(store::firstMismatchWithChain);
+    }
+
+    private Optional<BrokenRecord> firstBrokenInChain() {
         try {
             return HashChain.firstBrokenLink(store.chain());
         } catch (UnreadableRecordException e) {

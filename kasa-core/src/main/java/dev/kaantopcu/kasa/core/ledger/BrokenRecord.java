@@ -40,6 +40,11 @@ public record BrokenRecord(long position, Reason reason) {
         /**
          * The stored data no longer forms a record, for example because its entries are missing or do not balance.
          */
-        UNREADABLE
+        UNREADABLE,
+
+        /**
+         * The record itself is intact, but a balance stored with it is not the balance its account had after it.
+         */
+        WRONG_BALANCE
     }
 }
