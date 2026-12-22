@@ -162,6 +162,27 @@ class PostgresWriteStoreTransactionsTest extends WriteStoreTestCase {
                 .contains(new RefundChain(order, List.of(refund, refundUndone, secondRefund)));
     }
 
+    @Test
+    void readsRefundChainWithSameNumberOfQueriesHoweverManyRefunds() {
+        openAccounts();
+        store.append(posted(payment("order-1", "100.00").build(), 3));
+        store.append(posted(refund("refund-1", "order-1", "1.00"), 4));
+        int queriesForOneRefund = queriesForRefundChainOf("order-1");
+
+        for (int i = 2; i <= 10; i++) {
+            store.append(posted(refund("refund-" + i, "order-1", "1.00"), i + 3));
+        }
+
+        assertThat(queriesForRefundChainOf("order-1")).isEqualTo(queriesForOneRefund);
+    }
+
+    private int queriesForRefundChainOf(String original) {
+        List<PreparedStatement> prepared = new ArrayList<>();
+        new PostgresWriteStore(StatementRecorder.recordingInto(prepared, connection))
+                .refundChainOf(new IdempotencyKey(original));
+        return prepared.size();
+    }
+
     private void openAccounts() {
         store.open(opening(CASH, 1));
         store.open(opening(WALLET, 2));

@@ -2,7 +2,6 @@ package dev.kaantopcu.kasa.postgres;
 
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -18,7 +17,7 @@ class SqlTest {
     void closesStatementWhenValueCannotBeBound() throws SQLException {
         List<PreparedStatement> prepared = new ArrayList<>();
         try (Connection connection = TestDatabase.migrated().getConnection()) {
-            Sql sql = new Sql(recordingStatements(connection, prepared));
+            Sql sql = new Sql(StatementRecorder.recordingInto(prepared, connection));
 
             assertThatThrownBy(() -> sql.update("SELECT ?", new Object()))
                     .isInstanceOf(PostgresStoreException.class);
@@ -38,16 +37,5 @@ class SqlTest {
                     .cause()
                     .isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("42P01"));
         }
-    }
-
-    private static Connection recordingStatements(Connection connection, List<PreparedStatement> prepared) {
-        return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[] {Connection.class},
-                (proxy, method, arguments) -> {
-                    Object result = method.invoke(connection, arguments);
-                    if (result instanceof PreparedStatement statement) {
-                        prepared.add(statement);
-                    }
-                    return result;
-                });
     }
 }
