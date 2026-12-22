@@ -10,6 +10,8 @@ CREATE TABLE kasa.chain_records (
     UNIQUE (position, kind)
 );
 
+CREATE INDEX chain_records_by_time ON kasa.chain_records (recorded_at, position);
+
 CREATE TABLE kasa.accounts (
     position        bigint  PRIMARY KEY,
     kind            text    NOT NULL GENERATED ALWAYS AS ('account-opened') STORED,
