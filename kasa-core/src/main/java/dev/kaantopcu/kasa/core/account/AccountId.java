@@ -12,24 +12,31 @@ import java.util.Optional;
  * The ledger can then sum a whole branch with
  * {@link dev.kaantopcu.kasa.core.ledger.LedgerReader#balanceUnder(AccountId)}.
  *
- * @param value the id text; not blank and without blank segments
+ * @param value the id text; at most 255 characters, not blank, and without blank segments, NUL characters and halves of
+ *              surrogate pairs
  */
 public record AccountId(String value) {
 
     private static final String SEGMENT_SEPARATOR = ":";
     private static final int KEEP_EMPTY_SEGMENTS = -1;
+    private static final int MAX_LENGTH = 255;
+    private static final char NUL = '\0';
 
     /**
      * Creates an account id.
      *
      * @param value the id text, such as {@code "seller:42:wallet"}
-     * @throws IllegalArgumentException if {@code value} is blank or has a blank segment, such as {@code "seller::wallet"}
+     * @throws IllegalArgumentException if {@code value} is blank, is longer than 255 characters, has a blank segment,
+     *                                  such as {@code "seller::wallet"}, or contains a NUL character or half of a
+     *                                  surrogate pair, such as an emoji that was cut in two
      */
     public AccountId {
         Objects.requireNonNull(value, "value");
         if (value.isBlank()) {
             throw new IllegalArgumentException("Account id must not be blank");
         }
+        requireNotTooLong(value);
+        requireStorable(value);
         requireNoBlankSegments(value);
     }
 
@@ -64,6 +71,24 @@ public record AccountId(String value) {
             return Optional.empty();
         }
         return Optional.of(new AccountId(value.substring(0, lastSeparator)));
+    }
+
+    private static void requireNotTooLong(String value) {
+        if (value.length() > MAX_LENGTH) {
+            throw new IllegalArgumentException(
+                    "Account id must have at most %d characters, got %d".formatted(MAX_LENGTH, value.length()));
+        }
+    }
+
+    // PostgreSQL rejects NUL and replaces half of a surrogate pair with '?', which would make two ids the same.
+    private static void requireStorable(String value) {
+        for (int index = 0; index < value.length(); index += Character.charCount(value.codePointAt(index))) {
+            int codePoint = value.codePointAt(index);
+            if (codePoint == NUL || Character.getType(codePoint) == Character.SURROGATE) {
+                throw new IllegalArgumentException("Account id must not contain NUL or half of a surrogate pair, got U+%04X at index %d"
+                        .formatted(codePoint, index));
+            }
+        }
     }
 
     private static void requireNoBlankSegments(String value) {

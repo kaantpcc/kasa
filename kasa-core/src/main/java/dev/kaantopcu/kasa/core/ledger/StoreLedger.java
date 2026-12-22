@@ -78,14 +78,14 @@ public sealed class StoreLedger implements Ledger permits InMemoryLedger {
     @Override
     public void post(Transaction transaction) {
         Objects.requireNonNull(transaction, "transaction");
-        transaction.idempotencyKey().requireNotReserved();
+        transaction.idempotencyKey().requireValidForNewRecord();
         store.write(data -> postingsIn(data).post(transaction));
     }
 
     @Override
     public void placeHold(Hold hold) {
         Objects.requireNonNull(hold, "hold");
-        hold.key().requireNotReserved();
+        hold.key().requireValidForNewRecord();
         store.write(data -> holdsIn(data).place(hold));
     }
 

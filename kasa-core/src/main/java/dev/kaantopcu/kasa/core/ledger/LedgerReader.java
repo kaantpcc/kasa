@@ -140,7 +140,7 @@ public interface LedgerReader {
      *
      * @param key the transaction's key
      * @return the posted transaction, or empty if none was recorded with {@code key}
-     * @throws IllegalArgumentException if {@code key} is blank
+     * @throws IllegalArgumentException if {@code key} is not a valid {@link IdempotencyKey}
      */
     default Optional<PostedTransaction> posted(String key) {
         Objects.requireNonNull(key, "key");

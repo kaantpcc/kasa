@@ -48,7 +48,7 @@ public record Account(AccountId id, Currency currency, Side normalBalance, Balan
      * @param currency      the only currency the account accepts
      * @param balancePolicy how far the balance may go below zero
      * @return the account definition
-     * @throws IllegalArgumentException  if {@code id} is blank or has a blank segment
+     * @throws IllegalArgumentException  if {@code id} is not a valid {@link AccountId}
      * @throws CurrencyMismatchException if the policy is an overdraft whose limit is in another currency
      */
     public static Account debitNormal(String id, Currency currency, BalancePolicy balancePolicy) {
@@ -62,7 +62,7 @@ public record Account(AccountId id, Currency currency, Side normalBalance, Balan
      * @param currency      the only currency the account accepts
      * @param balancePolicy how far the balance may go below zero
      * @return the account definition
-     * @throws IllegalArgumentException  if {@code id} is blank or has a blank segment
+     * @throws IllegalArgumentException  if {@code id} is not a valid {@link AccountId}
      * @throws CurrencyMismatchException if the policy is an overdraft whose limit is in another currency
      */
     public static Account creditNormal(String id, Currency currency, BalancePolicy balancePolicy) {

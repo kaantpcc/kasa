@@ -238,13 +238,17 @@ ledger.post(sale);                 // a retry with the same key and content has 
 ```
 
 Posting a *different* transaction with a key that was already used throws `IdempotencyKeyConflictException`.
-A transaction can also carry a value date (`.valueDate(LocalDate)`); without one, the ledger uses the recording
-date.
+A transaction can also carry a value date (`.valueDate(LocalDate)`) between the years 1 and 9999; without one, the
+ledger uses the recording date.
 
 The ledger names the transactions it creates by adding `:reversal`, `:capture` or `:release` to your key, so
 keys that **end** with one of these suffixes are reserved: `post` and `placeHold` reject them with an
 `IllegalArgumentException`. You can still read those transactions, for example with
 `ledger.posted("order-1:reversal")`.
+
+Keys and account ids have at most 255 characters. Keys, ids and descriptions can be in any language and contain
+emoji, but not a NUL character or half of an emoji, which is what remains when text is cut at a fixed length. Kasa
+rejects these with an `IllegalArgumentException` before anything is recorded, because a database cannot store them.
 
 ## Guide
 

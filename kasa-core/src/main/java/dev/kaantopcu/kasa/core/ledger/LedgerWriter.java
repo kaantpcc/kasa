@@ -23,9 +23,9 @@ public interface LedgerWriter {
      * reversals.
      *
      * @param transaction the transaction to record
-     * @throws IllegalArgumentException           if the key ends with {@code ":reversal"}, {@code ":capture"}
-     *                                            or {@code ":release"}, which are reserved for transactions the
-     *                                            ledger creates
+     * @throws IllegalArgumentException           if the key is longer than 255 characters, or ends with
+     *                                            {@code ":reversal"}, {@code ":capture"} or {@code ":release"}, which are
+     *                                            reserved for transactions the ledger creates
      * @throws IdempotencyKeyConflictException    if the key was already used for a different transaction
      * @throws AccountNotOpenException            if an account has not been opened
      * @throws AccountDefinitionConflictException if an account was opened with a different definition
@@ -45,9 +45,9 @@ public interface LedgerWriter {
      * has no effect.
      *
      * @param hold the hold to place
-     * @throws IllegalArgumentException           if the key ends with {@code ":reversal"}, {@code ":capture"}
-     *                                            or {@code ":release"}, which are reserved for transactions the
-     *                                            ledger creates
+     * @throws IllegalArgumentException           if the key is longer than 255 characters, or ends with
+     *                                            {@code ":reversal"}, {@code ":capture"} or {@code ":release"}, which are
+     *                                            reserved for transactions the ledger creates
      * @throws IdempotencyKeyConflictException    if the key was already used for something else
      * @throws AccountNotOpenException            if either account has not been opened
      * @throws AccountDefinitionConflictException if either account was opened with a different definition
@@ -86,7 +86,7 @@ public interface LedgerWriter {
      * @param holdKey     the key of the hold
      * @param destination the account that receives the captured amount
      * @param amount      the amount to capture; positive and at most the held amount
-     * @throws IllegalArgumentException if {@code holdKey} is blank, or as described for the main method
+     * @throws IllegalArgumentException if {@code holdKey} is not a valid {@link IdempotencyKey}, or as described for the main method
      */
     default void captureHold(String holdKey, Account destination, Money amount) {
         Objects.requireNonNull(holdKey, "holdKey");
@@ -110,7 +110,7 @@ public interface LedgerWriter {
      * {@link #releaseHold(IdempotencyKey)}.
      *
      * @param holdKey the key of the hold
-     * @throws IllegalArgumentException if {@code holdKey} is blank
+     * @throws IllegalArgumentException if {@code holdKey} is not a valid {@link IdempotencyKey}
      */
     default void releaseHold(String holdKey) {
         Objects.requireNonNull(holdKey, "holdKey");
@@ -142,7 +142,7 @@ public interface LedgerWriter {
      * {@link #reverse(IdempotencyKey)}.
      *
      * @param key the key of the transaction to reverse
-     * @throws IllegalArgumentException if {@code key} is blank
+     * @throws IllegalArgumentException if {@code key} is not a valid {@link IdempotencyKey}
      */
     default void reverse(String key) {
         Objects.requireNonNull(key, "key");

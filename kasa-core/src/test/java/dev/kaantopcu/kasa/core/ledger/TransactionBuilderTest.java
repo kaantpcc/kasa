@@ -111,6 +111,31 @@ class TransactionBuilderTest {
     }
 
     @Test
+    void rejectsDescriptionCutInMiddleOfEmoji() {
+        Transaction.Builder builder = sale().description("Birthday gift \uD83C\uDF89".substring(0, 15));
+
+        assertThatThrownBy(() -> builder.build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Transaction description must not contain NUL or half of a surrogate pair, got U+D83C at index 14");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0001-01-01", "9999-12-31"})
+    void acceptsValueDateAtEdgeOfAllowedYears(LocalDate valueDate) {
+        assertThat(sale().valueDate(valueDate).build().valueDate()).contains(valueDate);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0000-12-31", "+10000-01-01", "-5000-01-01"})
+    void rejectsValueDateOutsideAllowedYears(LocalDate valueDate) {
+        Transaction.Builder builder = sale().valueDate(valueDate);
+
+        assertThatThrownBy(() -> builder.build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Value date must be between the years 1 and 9999, got " + valueDate);
+    }
+
+    @Test
     void rejectsNullValueDate() {
         Transaction.Builder builder = sale();
 

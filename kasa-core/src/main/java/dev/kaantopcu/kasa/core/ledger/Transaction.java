@@ -32,8 +32,10 @@ import java.util.Optional;
  *
  * @param idempotencyKey the caller's unique key for the transaction
  * @param entries        the entries, at least one; balanced in every currency
- * @param valueDate      the date the money counts from; if empty, the ledger uses the recording date
- * @param description    a human-readable description; if present, not blank
+ * @param valueDate      the date the money counts from, between the years 1 and 9999; if empty, the ledger uses the
+ *                       recording date
+ * @param description    a human-readable description; if present, not blank and without NUL characters and halves of
+ *                       surrogate pairs
  * @param refundOf       the key of the transaction this one refunds; the ledger then limits it to what the
  *                       original moved
  */
@@ -43,6 +45,9 @@ public record Transaction(IdempotencyKey idempotencyKey,
                           Optional<String> description,
                           Optional<IdempotencyKey> refundOf) {
 
+    private static final int FIRST_YEAR = 1;
+    private static final int LAST_YEAR = 9999;
+
     /**
      * Creates a transaction.
      *
@@ -51,8 +56,9 @@ public record Transaction(IdempotencyKey idempotencyKey,
      * @param valueDate      the date the money counts from, or empty for the recording date
      * @param description    a human-readable description, or empty
      * @param refundOf       the key of the transaction this one refunds, or empty
-     * @throws IllegalArgumentException       if there are no entries, the description is blank, or the
-     *                                        transaction refunds itself
+     * @throws IllegalArgumentException       if there are no entries, the value date is outside the years 1 to
+     *                                        9999, the description is blank or contains a NUL character or
+     *                                        half of a surrogate pair, or the transaction refunds itself
      * @throws UnbalancedTransactionException if debits and credits differ in some currency
      */
     public Transaction {
@@ -64,7 +70,8 @@ public record Transaction(IdempotencyKey idempotencyKey,
         entries = List.copyOf(entries);
         requireEntries(entries);
         requireBalancedPerCurrency(entries);
-        description.ifPresent(Transaction::requireNonBlankDescription);
+        valueDate.ifPresent(Transaction::requireValidValueDate);
+        description.ifPresent(Transaction::requireValidDescription);
         refundOf.ifPresent(original -> requireNotRefundingItself(idempotencyKey, original));
     }
 
@@ -100,10 +107,19 @@ public record Transaction(IdempotencyKey idempotencyKey,
         }
     }
 
-    private static void requireNonBlankDescription(String description) {
+    // PostgreSQL stores very old dates as minus infinity, so a retry would no longer match.
+    private static void requireValidValueDate(LocalDate valueDate) {
+        if (valueDate.getYear() < FIRST_YEAR || valueDate.getYear() > LAST_YEAR) {
+            throw new IllegalArgumentException("Value date must be between the years %d and %d, got %s"
+                    .formatted(FIRST_YEAR, LAST_YEAR, valueDate));
+        }
+    }
+
+    private static void requireValidDescription(String description) {
         if (description.isBlank()) {
             throw new IllegalArgumentException("Transaction description must not be blank");
         }
+        StorableText.require("Transaction description", description);
     }
 
     private static void requireNotRefundingItself(IdempotencyKey key, IdempotencyKey original) {
@@ -143,7 +159,7 @@ public record Transaction(IdempotencyKey idempotencyKey,
      *
      * @param idempotencyKey the caller's unique key for the transaction, such as an order id
      * @return a new builder
-     * @throws IllegalArgumentException if {@code idempotencyKey} is blank
+     * @throws IllegalArgumentException if {@code idempotencyKey} is not a valid {@link IdempotencyKey}
      */
     public static Builder builder(String idempotencyKey) {
         return new Builder(new IdempotencyKey(idempotencyKey));
@@ -199,7 +215,7 @@ public record Transaction(IdempotencyKey idempotencyKey,
         /**
          * Sets the date the money counts from. Without it, the ledger uses the recording date.
          *
-         * @param valueDate the value date
+         * @param valueDate the value date; must be between the years 1 and 9999 when the transaction is built
          * @return this builder
          */
         public Builder valueDate(LocalDate valueDate) {
@@ -227,7 +243,7 @@ public record Transaction(IdempotencyKey idempotencyKey,
          *
          * @param originalKey the idempotency key of the transaction being refunded
          * @return this builder
-         * @throws IllegalArgumentException if {@code originalKey} is blank
+         * @throws IllegalArgumentException if {@code originalKey} is not a valid {@link IdempotencyKey}
          */
         public Builder refundOf(String originalKey) {
             this.refundOf = new IdempotencyKey(originalKey);
@@ -238,8 +254,9 @@ public record Transaction(IdempotencyKey idempotencyKey,
          * Builds the transaction.
          *
          * @return the transaction
-         * @throws IllegalArgumentException       if no entries were added, the description is blank, or the
-         *                                        transaction refunds itself
+         * @throws IllegalArgumentException       if no entries were added, the value date is outside the years 1 to
+         *                                        9999, the description is blank or contains a NUL character or
+         *                                        half of a surrogate pair, or the transaction refunds itself
          * @throws UnbalancedTransactionException if debits and credits differ in some currency
          */
         public Transaction build() {
