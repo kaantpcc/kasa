@@ -6,6 +6,9 @@ package dev.kaantopcu.kasa.core.ledger;
  */
 public final class UnreadableRecordException extends RuntimeException {
 
+    /**
+     * The place of the record in the hash chain; the first record is at 1.
+     */
     private final long position;
 
     /**
