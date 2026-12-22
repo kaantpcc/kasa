@@ -55,7 +55,7 @@ final class TransactionRows {
             WHERE e.transaction_position = ANY (?)
             ORDER BY e.transaction_position, e.line
             """;
-    private static final String REFUND_KEYS = """
+    private static final String REFUND_POSITIONS = """
             WITH RECURSIVE refunds (idempotency_key, position) AS (
                 SELECT t.idempotency_key, t.position
                 FROM kasa.transactions t
@@ -65,7 +65,7 @@ final class TransactionRows {
                 FROM kasa.transactions t
                 JOIN refunds r ON t.refund_of = r.idempotency_key
             )
-            SELECT idempotency_key
+            SELECT position
             FROM refunds
             ORDER BY position
             """;
@@ -90,6 +90,9 @@ final class TransactionRows {
     }
 
     static Map<Long, PostedTransaction> findAt(Sql sql, Collection<Long> positions) {
+        if (positions.isEmpty()) {
+            return Map.of();
+        }
         Long[] wanted = positions.toArray(Long[]::new);
         Map<Long, List<Entry>> entriesByPosition = sql.queryForList(FIND_ENTRIES_AT,
                         row -> Map.entry(row.getLong("transaction_position"), entryOf(row)), (Object) wanted).stream()
@@ -106,9 +109,10 @@ final class TransactionRows {
     }
 
     private static List<Transaction> refundsOf(Sql sql, IdempotencyKey original) {
-        return sql.queryForList(REFUND_KEYS, row -> new IdempotencyKey(row.getString("idempotency_key")),
-                        original.value()).stream()
-                .map(key -> find(sql, key).orElseThrow().transaction())
+        List<Long> positions = sql.queryForList(REFUND_POSITIONS, row -> row.getLong("position"), original.value());
+        Map<Long, PostedTransaction> refunds = findAt(sql, positions);
+        return positions.stream()
+                .map(position -> refunds.get(position).transaction())
                 .toList();
     }
 

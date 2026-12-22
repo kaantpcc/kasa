@@ -17,9 +17,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PostgresReadStoreHistoryTest extends WriteStoreTestCase {
 
-    private static final Instant NINE = Instant.parse("2026-12-18T09:00:00.000001Z");
-    private static final Instant TEN = Instant.parse("2026-12-18T10:00:00.000001Z");
-    private static final Instant ELEVEN = Instant.parse("2026-12-18T11:00:00.000001Z");
+    private static final Instant NINE = Instant.parse("2026-12-19T09:00:00.000001Z");
+    private static final Instant TEN = Instant.parse("2026-12-19T10:00:00.000001Z");
+    private static final Instant ELEVEN = Instant.parse("2026-12-19T11:00:00.000001Z");
     private static final Account CASH = Account.debitNormal("cash", TRY, BalancePolicy.unlimited());
     private static final Account WALLET = Account.creditNormal("seller:42:wallet", TRY, BalancePolicy.nonNegative());
     private static final Account FEES = Account.creditNormal("fees", TRY, BalancePolicy.unlimited());
@@ -75,6 +75,18 @@ class PostgresReadStoreHistoryTest extends WriteStoreTestCase {
         assertThat(readStore.statementLines(WALLET, TEN, Instant.MAX)).containsExactly(
                 new StatementLine(atTen, atTen.transaction().entries().getLast(), lira("150.00")),
                 new StatementLine(atEleven, atEleven.transaction().entries().getFirst(), lira("120.00")));
+    }
+
+    @Test
+    void keepsTransactionsRecordedAtTheSameTimeTogether() {
+        PostedTransaction alsoAtEleven = append(payment("order-3", "10.00"), ELEVEN, 7);
+
+        assertThat(readStore.balanceBefore(WALLET, ELEVEN)).isEqualTo(lira("150.00"));
+        assertThat(readStore.balanceBefore(WALLET, Instant.MAX)).isEqualTo(lira("130.00"));
+        assertThat(readStore.statementLines(WALLET, TEN, ELEVEN)).extracting(StatementLine::posted)
+                .containsExactly(atTen);
+        assertThat(readStore.statementLines(WALLET, ELEVEN, Instant.MAX)).extracting(StatementLine::posted)
+                .containsExactly(atEleven, alsoAtEleven);
     }
 
     @Test

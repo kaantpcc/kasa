@@ -17,14 +17,20 @@ import java.util.Map;
 
 final class EntryRows {
 
-    private static final String BALANCE_BEFORE = """
-            SELECT e.balance_after
-            FROM kasa.entries e
-            JOIN kasa.chain_records c ON c.position = e.transaction_position
-            WHERE e.account_id = ? AND c.recorded_at < ?
-            ORDER BY e.transaction_position DESC, e.line DESC
-            LIMIT 1
+    // Recording times never go back, so a time can be turned into a position, and entries are indexed by position.
+    private static final String LAST_POSITION_BEFORE = """
+            (SELECT position FROM kasa.chain_records
+             WHERE recorded_at < ?
+             ORDER BY recorded_at DESC, position DESC
+             LIMIT 1)
             """;
+    private static final String BALANCE_BEFORE = """
+            SELECT balance_after
+            FROM kasa.entries
+            WHERE account_id = ? AND transaction_position <= %s
+            ORDER BY transaction_position DESC, line DESC
+            LIMIT 1
+            """.formatted(LAST_POSITION_BEFORE);
     private static final String ENTRIES = """
             SELECT e.side, e.amount
             FROM kasa.entries e
@@ -32,12 +38,11 @@ final class EntryRows {
             ORDER BY e.transaction_position, e.line
             """;
     private static final String STATEMENT = """
-            SELECT e.transaction_position, e.side, e.amount, e.balance_after
-            FROM kasa.entries e
-            JOIN kasa.chain_records c ON c.position = e.transaction_position
-            WHERE e.account_id = ? AND c.recorded_at >= ? AND c.recorded_at < ?
-            ORDER BY e.transaction_position, e.line
-            """;
+            SELECT transaction_position, side, amount, balance_after
+            FROM kasa.entries
+            WHERE account_id = ? AND transaction_position > coalesce(%1$s, 0) AND transaction_position <= %1$s
+            ORDER BY transaction_position, line
+            """.formatted(LAST_POSITION_BEFORE);
     private static final String TOTALS = """
             SELECT a.id, a.currency, a.normal_balance, a.balance_policy, a.overdraft_limit,
                    coalesce(sum(e.amount) FILTER (WHERE e.side = 'DEBIT'), 0) AS debits,
