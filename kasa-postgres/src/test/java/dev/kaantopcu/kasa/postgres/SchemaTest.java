@@ -14,6 +14,7 @@ import static dev.kaantopcu.kasa.postgres.SchemaFixture.INSERT_CHAIN_RECORD;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.RECORDED_AT;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.UNIQUE_VIOLATION;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.assertRejected;
+import static dev.kaantopcu.kasa.postgres.SchemaFixture.count;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.execute;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.hashAt;
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.inRolledBackTransaction;
@@ -29,6 +30,17 @@ class SchemaTest {
         inRolledBackTransaction(connection -> assertThat(tablesInKasaSchema(connection)).containsExactlyInAnyOrder(
                 "flyway_schema_history", "chain_records", "accounts", "account_status_changes", "held_accounts",
                 "transactions", "entries", "holds", "hold_settlements"));
+    }
+
+    @Test
+    void keepsAccountIdsAndKeysInByteOrder() throws SQLException {
+        inRolledBackTransaction(connection -> assertThat(count(connection, """
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'kasa' AND table_name <> 'flyway_schema_history'
+                  AND collation_name IS DISTINCT FROM 'C'
+                  AND (column_name = 'id' OR column_name LIKE '%account_id' OR column_name LIKE '%_key'
+                       OR column_name IN ('refund_of', 'settled_by'))
+                """)).isZero());
     }
 
     @Test
