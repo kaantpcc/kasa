@@ -16,6 +16,7 @@ import java.util.Optional;
 
 final class Sql {
 
+    private static final String UNDEFINED_TABLE = "42P01";
     private static final Instant EARLIEST_STORABLE_TIME = Instant.parse("-4712-01-01T00:00:00Z");
     private static final Instant LATEST_STORABLE_TIME = Instant.parse("+294276-12-31T23:59:59.999999Z");
 
@@ -84,6 +85,9 @@ final class Sql {
     }
 
     private static PostgresStoreException rejected(SQLException cause) {
-        return new PostgresStoreException("The database rejected a statement", cause);
+        String message = UNDEFINED_TABLE.equals(cause.getSQLState())
+                ? "A kasa table is missing. Run the SQL scripts from kasa/schema in the kasa-postgres jar first"
+                : "The database rejected a statement";
+        return new PostgresStoreException(message, cause);
     }
 }

@@ -17,7 +17,8 @@ import java.util.function.Function;
  * }</pre>
  *
  * <p>The tables live in the {@code kasa} schema and must exist before the store is used. The SQL scripts that
- * create them are in this jar under {@code db/migration/kasa}. The store only ever inserts rows.
+ * create them are in this jar under {@code kasa/schema}. The store only ever inserts rows, so the database user of
+ * the application needs no more than {@code USAGE} on the schema and {@code SELECT} and {@code INSERT} on its tables.
  *
  * <p>Each read and each write borrows one connection from the data source and closes it when done, so a
  * connection pool is recommended. A write runs in one transaction. A read runs in a read-only
