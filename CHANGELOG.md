@@ -11,7 +11,8 @@ a larger step and may change the API.
 
 - `kasa-postgres`, a new module that keeps the ledger in PostgreSQL 15 or later: pass a `PostgresLedgerStore` to a
   `StoreLedger` and the ledger works as it does in memory. Many threads and applications can use the same ledger:
-  writes wait for their turn and reads never wait for them.
+  writes wait for their turn and reads never wait for them. You create its tables with the SQL scripts in the jar,
+  and the database user of your application needs permission only to read and insert, as the README shows.
 - `StoreLedger`, a ledger that keeps its data in a `LedgerStore`, and the storage interfaces `LedgerStore`,
   `ReadStore` and `WriteStore` with the records they use. They are for writing a new kind of storage
   and may change before 1.0. `InMemoryLedger` is now a `StoreLedger` and works as before.

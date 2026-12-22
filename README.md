@@ -21,6 +21,7 @@ tamper-evident hash chain.
 - [Features](#features)
 - [Installation](#installation)
 - [Quickstart](#quickstart)
+- [PostgreSQL storage](#postgresql-storage)
 - [Core concepts](#core-concepts)
 - [Guide](#guide)
 - [Errors](#errors)
@@ -111,6 +112,64 @@ ledger.balance(wallet).amount();   // 0.00
 
 All types come from three packages: `dev.kaantopcu.kasa.core.money`, `dev.kaantopcu.kasa.core.account` and
 `dev.kaantopcu.kasa.core.ledger`.
+
+## PostgreSQL storage
+
+> This module comes with `0.2.0` and is not on Maven Central yet.
+
+`InMemoryLedger` forgets everything when the process stops. `kasa-postgres` keeps the same ledger in your own
+PostgreSQL database, version 15 or later, in a schema named `kasa` next to the tables of your application.
+
+**1. Add the module.** You also need the PostgreSQL JDBC driver, `org.postgresql:postgresql`.
+
+```xml
+<dependency>
+    <groupId>dev.kaantopcu.kasa</groupId>
+    <artifactId>kasa-postgres</artifactId>
+    <version>0.2.0</version>
+</dependency>
+```
+
+**2. Create the tables, once per database.** Kasa never creates them itself. The SQL scripts are in the jar under
+`kasa/schema`. Run them as a database user that may create schemas, in one of two ways.
+
+By hand, in version order:
+
+```shell
+jar xf kasa-postgres-0.2.0.jar kasa/schema
+psql --single-transaction -v ON_ERROR_STOP=1 -f kasa/schema/V1__create_tables.sql your_database
+```
+
+Or with [Flyway](https://github.com/flyway/flyway). Give Kasa its own Flyway, so that its versions do not mix with
+the migrations of your application:
+
+```java
+Flyway.configure()
+        .dataSource(ownerDataSource)
+        .schemas("kasa")
+        .locations("classpath:kasa/schema")
+        .load()
+        .migrate();
+```
+
+**3. Let your application read and insert, and nothing else.** Kasa never updates or deletes a row, so the database
+can refuse it to everyone who has the password of the application. Replace `shop_app` with its database user:
+
+```sql
+GRANT USAGE ON SCHEMA kasa TO shop_app;
+GRANT SELECT, INSERT ON
+    kasa.chain_records, kasa.accounts, kasa.account_status_changes, kasa.held_accounts,
+    kasa.transactions, kasa.entries, kasa.holds, kasa.hold_settlements
+TO shop_app;
+```
+
+**4. Use the ledger.** Pass the `DataSource` of your application, preferably a connection pool:
+
+```java
+Ledger ledger = new StoreLedger(new PostgresLedgerStore(dataSource), Clock.systemUTC());
+```
+
+Everything else works as in the [quickstart](#quickstart).
 
 ## Core concepts
 
