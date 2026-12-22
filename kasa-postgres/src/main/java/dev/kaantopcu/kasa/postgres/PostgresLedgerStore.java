@@ -24,6 +24,13 @@ import java.util.function.Function;
  * {@code REPEATABLE READ} transaction, so everything it reads comes from one snapshot of the data. The
  * connection's auto-commit setting is put back as it was.
  *
+ * <p>A store can be used by many threads at once, and by several applications on the same database. Writes wait
+ * for each other and run one at a time, because every record in the chain holds the hash of the one before it.
+ * Reads never wait for writes. The waiting uses the PostgreSQL advisory lock {@code 7737592496849184100}, so an
+ * application should not use that key for its own locks. By default a write waits as long as it takes;
+ * PostgreSQL's {@code lock_timeout} setting limits it, and a write that waits longer throws
+ * {@link PostgresStoreException} and changes nothing.
+ *
  * <p>This class may change before version 1.0.
  */
 public final class PostgresLedgerStore implements LedgerStore {
@@ -57,7 +64,8 @@ public final class PostgresLedgerStore implements LedgerStore {
 
     /**
      * Runs a change in one transaction: it is committed when the change returns, and rolled back if the change
-     * throws, in which case the same exception is thrown again.
+     * throws, in which case the same exception is thrown again. It starts when the writes before it have ended. A
+     * change must not call this method again, because the inner write would wait for the outer one forever.
      *
      * @param change the change to run
      * @throws PostgresStoreException if the database cannot complete the transaction
