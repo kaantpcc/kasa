@@ -152,7 +152,8 @@ public interface LedgerReader {
      *
      * <p>First the hash chain is recomputed: every record must match its hash and link to the record before it. The
      * chain holds every transaction and every change to an account: its opening, its status changes and its becoming
-     * a held account. If the chain is intact, the balances that a store keeps for quick answers are compared with it.
+     * a held account. If the chain is intact, the balances and holds that a store keeps for quick answers are compared
+     * with it.
      *
      * <p>Use this method to detect data changed, removed or reordered outside the ledger, for example directly in a
      * database. It reads every record, so it takes time proportional to the size of the ledger.

@@ -41,6 +41,13 @@ final class TestDatabase {
         return MIGRATED;
     }
 
+    static void executeWithoutForeignKeys(String sql) throws SQLException {
+        try (Connection connection = MIGRATED.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("SET session_replication_role = replica");
+            statement.execute(sql);
+        }
+    }
+
     static DataSource createDatabase(String name) throws SQLException {
         try (Connection connection = dataSource().getConnection(); Statement statement = connection.createStatement()) {
             statement.execute("CREATE DATABASE " + name);

@@ -17,8 +17,10 @@ import dev.kaantopcu.kasa.core.money.Money;
 
 import java.sql.Connection;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 final class PostgresReadStore implements ReadStore {
 
@@ -77,7 +79,12 @@ final class PostgresReadStore implements ReadStore {
 
     @Override
     public Optional<BrokenRecord> firstMismatchWithChain() {
-        return EntryRows.firstWrongBalance(sql)
+        Optional<BrokenRecord> wrongBalance = EntryRows.firstWrongBalance(sql)
                 .map(position -> new BrokenRecord(position, BrokenRecord.Reason.WRONG_BALANCE));
+        Optional<BrokenRecord> wrongHold = HoldRows.firstWrongHold(sql)
+                .map(position -> new BrokenRecord(position, BrokenRecord.Reason.WRONG_HOLD));
+        return Stream.of(wrongBalance, wrongHold)
+                .flatMap(Optional::stream)
+                .min(Comparator.comparingLong(BrokenRecord::position));
     }
 }

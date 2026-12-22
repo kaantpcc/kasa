@@ -15,9 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -59,7 +57,7 @@ class TamperedLedgerTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("changesMadeByHand")
     void findsRecordChangedByHand(String change, String sql, BrokenRecord expected) throws SQLException {
-        executeWithoutForeignKeys(sql);
+        TestDatabase.executeWithoutForeignKeys(sql);
 
         assertThat(ledger.verifyChain()).contains(expected);
     }
@@ -115,13 +113,5 @@ class TamperedLedgerTest {
                 .debit(PAYMENTS, Money.of("100.00", TRY))
                 .credit(WALLET, Money.of("100.00", TRY))
                 .build();
-    }
-
-    private static void executeWithoutForeignKeys(String sql) throws SQLException {
-        try (Connection connection = TestDatabase.migrated().getConnection();
-             Statement statement = connection.createStatement()) {
-            statement.execute("SET session_replication_role = replica");
-            statement.execute(sql);
-        }
     }
 }

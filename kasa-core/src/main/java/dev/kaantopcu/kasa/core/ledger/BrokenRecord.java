@@ -45,6 +45,12 @@ public record BrokenRecord(long position, Reason reason) {
         /**
          * The record itself is intact, but a balance stored with it is not the balance its account had after it.
          */
-        WRONG_BALANCE
+        WRONG_BALANCE,
+
+        /**
+         * The record itself is intact, but what is stored about the hold it placed, captured or released does not
+         * match it.
+         */
+        WRONG_HOLD
     }
 }
