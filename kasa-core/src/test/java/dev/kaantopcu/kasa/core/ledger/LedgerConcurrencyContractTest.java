@@ -22,8 +22,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 abstract class LedgerConcurrencyContractTest {
 
     private static final Currency TRY = Currency.getInstance("TRY");
-    private static final int ORDER_COUNT = 10_000;
-    private static final int HOLD_REQUEST_COUNT = 1_000;
 
     private static final Account CUSTOMER_PAYMENTS = account("customer-payments", Side.DEBIT, unlimited());
     private static final Account SELLER_WALLET = account("seller:42:wallet", Side.CREDIT, nonNegative());
@@ -34,6 +32,14 @@ abstract class LedgerConcurrencyContractTest {
     private Ledger ledger;
 
     protected abstract Ledger createLedger();
+
+    protected int orderCount() {
+        return 10_000;
+    }
+
+    protected int holdRequestCount() {
+        return 1_000;
+    }
 
     @BeforeEach
     void createLedgerWithOpenAccounts() {
@@ -46,13 +52,13 @@ abstract class LedgerConcurrencyContractTest {
     @Test
     void keepsEveryTransactionPostedConcurrently() {
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (int order = 0; order < ORDER_COUNT; order++) {
+            for (int order = 0; order < orderCount(); order++) {
                 Transaction sale = sale("order-" + order);
                 executor.submit(() -> ledger.post(sale));
             }
         }
 
-        assertThat(ledger.entries(SELLER_WALLET)).hasSize(ORDER_COUNT);
+        assertThat(ledger.entries(SELLER_WALLET)).hasSize(orderCount());
     }
 
     @Test
@@ -63,7 +69,7 @@ abstract class LedgerConcurrencyContractTest {
                 .build());
 
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (int request = 0; request < HOLD_REQUEST_COUNT; request++) {
+            for (int request = 0; request < holdRequestCount(); request++) {
                 Hold hold = new Hold(new IdempotencyKey("payout-" + request + "-hold"), SELLER, lira("300.00"));
                 executor.submit(() -> ledger.placeHold(hold));
             }

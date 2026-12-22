@@ -1,6 +1,6 @@
 # Changelog
 
-Changes that matter to users of `kasa-core`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Changes that matter to users of Kasa. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 Before `1.0`, a new last number (`0.1.x`) is compatible with the version before it. A new middle number (`0.x.0`) marks
 a larger step and may change the API.
@@ -9,9 +9,12 @@ a larger step and may change the API.
 
 ### Added
 
+- `kasa-postgres`, a new module that keeps the ledger in PostgreSQL 15 or later: pass a `PostgresLedgerStore` to a
+  `StoreLedger` and the ledger works as it does in memory. Many threads and applications can use the same ledger:
+  writes wait for their turn and reads never wait for them.
 - `StoreLedger`, a ledger that keeps its data in a `LedgerStore`, and the storage interfaces `LedgerStore`,
-  `ReadStore` and `WriteStore` with the records they use. They are for writing a new kind of storage; a PostgreSQL
-  store is planned for 0.2. They may change before 1.0. `InMemoryLedger` is now a `StoreLedger` and works as before.
+  `ReadStore` and `WriteStore` with the records they use. They are for writing a new kind of storage
+  and may change before 1.0. `InMemoryLedger` is now a `StoreLedger` and works as before.
 
 ### Changed
 

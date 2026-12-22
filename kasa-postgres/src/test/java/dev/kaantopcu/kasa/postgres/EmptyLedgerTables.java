@@ -18,7 +18,7 @@ public final class EmptyLedgerTables implements BeforeEachCallback, AfterEachCal
             """;
 
     public static LedgerStore store() {
-        return new PostgresLedgerStore(ReusedConnection.DATA_SOURCE);
+        return new PostgresLedgerStore(ConnectionPool.DATA_SOURCE);
     }
 
     @Override
@@ -38,13 +38,14 @@ public final class EmptyLedgerTables implements BeforeEachCallback, AfterEachCal
         }
     }
 
-    private static final class ReusedConnection {
+    private static final class ConnectionPool {
 
-        private static final DataSource DATA_SOURCE = reusingOneConnection();
+        private static final int CONNECTION_COUNT = 8;
+        private static final DataSource DATA_SOURCE = open();
 
-        private static DataSource reusingOneConnection() {
+        private static DataSource open() {
             try {
-                return OneConnectionDataSource.over(TestDatabase.migrated());
+                return ReusedConnections.over(TestDatabase.migrated(), CONNECTION_COUNT);
             } catch (SQLException e) {
                 throw new IllegalStateException("Could not connect to the test database", e);
             }

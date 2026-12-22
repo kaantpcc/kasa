@@ -21,6 +21,7 @@ class TransactionsTest {
 
     private final DataSource database = TestDatabase.migrated();
     private final Transactions transactions = new Transactions(database);
+    private final Transactions impatient = new Transactions(TestDatabase.migratedWithOptions("-c lock_timeout=100ms"));
 
     @BeforeEach
     void createProbeTable() throws SQLException {
@@ -133,6 +134,49 @@ class TransactionsTest {
                 .isInstanceOf(PostgresStoreException.class)
                 .cause()
                 .isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("25006"));
+    }
+
+    @Test
+    void makesWriteWaitWhileAnotherIsOpen() {
+        transactions.inTransaction(connection ->
+                assertThatThrownBy(() -> impatient.inTransaction(other -> execute(other, WRITE_PROBE)))
+                        .isInstanceOf(PostgresStoreException.class)
+                        .cause()
+                        .isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("55P03")));
+    }
+
+    @Test
+    void letsNextWriteInAfterFailure() throws SQLException {
+        try (Connection connection = database.getConnection()) {
+            assertThatThrownBy(() -> Transactions.commitOrRollBack(connection, open -> {
+                throw new IllegalStateException("rule broken");
+            })).isInstanceOf(IllegalStateException.class);
+
+            impatient.inTransaction(other -> execute(other, WRITE_PROBE));
+        }
+
+        assertThat(probes()).isEqualTo(1);
+    }
+
+    @Test
+    void readsWithoutWaitingForOpenWrite() {
+        transactions.inTransaction(connection -> {
+            execute(connection, WRITE_PROBE);
+
+            assertThat(impatient.<Long>inReadOnlyTransaction(other -> count(other, COUNT_PROBES))).isZero();
+        });
+    }
+
+    @Test
+    void seesLatestDataInWriteWhateverTheDatabaseDefaultIs() {
+        Transactions onRepeatableRead = new Transactions(
+                TestDatabase.migratedWithOptions("-c default_transaction_isolation=repeatable\\ read"));
+
+        onRepeatableRead.inTransaction(connection -> {
+            assertThat(count(connection, COUNT_PROBES)).isZero();
+            writeProbeOnOtherConnection();
+            assertThat(count(connection, COUNT_PROBES)).isEqualTo(1);
+        });
     }
 
     private void writeProbeOnOtherConnection() throws SQLException {

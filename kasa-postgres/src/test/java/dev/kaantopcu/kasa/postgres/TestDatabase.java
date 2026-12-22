@@ -20,7 +20,13 @@ final class TestDatabase {
         return dataSourceWithPassword(POSTGRES.getPassword());
     }
 
-    static DataSource dataSourceWithPassword(String password) {
+    static DataSource migratedWithOptions(String options) {
+        PGSimpleDataSource dataSource = dataSourceWithPassword(POSTGRES.getPassword());
+        dataSource.setOptions(options);
+        return dataSource;
+    }
+
+    static PGSimpleDataSource dataSourceWithPassword(String password) {
         PGSimpleDataSource dataSource = new PGSimpleDataSource();
         dataSource.setUrl(POSTGRES.getJdbcUrl());
         dataSource.setUser(POSTGRES.getUsername());

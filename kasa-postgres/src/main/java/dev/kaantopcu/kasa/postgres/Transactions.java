@@ -9,6 +9,10 @@ import java.util.Objects;
 final class Transactions {
 
     private static final String READ_ONLY_SNAPSHOT = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY";
+    private static final long WRITE_LOCK_KEY = 0x6B6173615F6C6564L;
+    // REPEATABLE READ would fix what the write sees before it waits, and it would miss the writes it waited for.
+    private static final String WAIT_FOR_TURN = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED; "
+            + "SELECT pg_advisory_xact_lock(" + WRITE_LOCK_KEY + ")";
 
     private final DataSource dataSource;
 
@@ -29,6 +33,7 @@ final class Transactions {
 
     static void commitOrRollBack(Connection connection, SqlWork work) throws SQLException {
         inTransactionOn(connection, open -> {
+            execute(open, WAIT_FOR_TURN);
             work.run(open);
             return null;
         });
@@ -36,11 +41,15 @@ final class Transactions {
 
     static <T> T readOnly(Connection connection, SqlQuery<T> query) throws SQLException {
         return inTransactionOn(connection, open -> {
-            try (Statement statement = open.createStatement()) {
-                statement.execute(READ_ONLY_SNAPSHOT);
-            }
+            execute(open, READ_ONLY_SNAPSHOT);
             return query.run(open);
         });
+    }
+
+    private static void execute(Connection connection, String sql) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
     }
 
     private <T> T onConnection(SqlQuery<T> use) {
