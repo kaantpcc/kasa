@@ -15,6 +15,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 final class ChainRows {
@@ -64,9 +65,13 @@ final class ChainRows {
         Map<Long, PostedTransaction> transactions = TransactionRows.findAt(sql,
                 rows.stream().filter(PageRow::isTransaction).map(PageRow::position).toList());
         List<ChainRecord> records = rows.stream()
-                .map(row -> row.accountChange().orElseGet(() -> transactions.get(row.position())))
+                .map(row -> row.accountChange().orElseGet(() -> requireStored(transactions.get(row.position()))))
                 .toList();
         return new ChainPage(records, rows.isEmpty() ? position : rows.getLast().position());
+    }
+
+    private static PostedTransaction requireStored(PostedTransaction posted) {
+        return Objects.requireNonNull(posted, "transaction");
     }
 
     private static PageRow pageRowOf(ResultSet row) throws SQLException {

@@ -15,7 +15,7 @@ public record Hash(String value) {
     private static final int SHA_256_HEX_LENGTH = 64;
 
     /**
-     * The hash that comes before the first transaction: 64 zeros.
+     * The hash that comes before the first record: 64 zeros.
      */
     public static final Hash GENESIS = new Hash("0".repeat(SHA_256_HEX_LENGTH));
 

@@ -27,8 +27,9 @@ a larger step and may change the API.
   policy, each status change and each account becoming a held account. `verifyChain()` finds them changed, removed or
   reordered, as it does for transactions. Opening an account that is already open or setting the status it already
   has adds nothing to the chain.
-- **Breaking:** `verifyChain()` returns the first broken record, a `ChainRecord`, instead of the idempotency key of a
-  transaction, because records in the chain are not only transactions. `ReadStore.chain()` returns `ChainRecord`s.
+- **Breaking:** `verifyChain()` returns a `BrokenRecord` instead of the idempotency key of a transaction: the position
+  of the first broken record in the chain, which is not always a transaction, and the reason. Code that only checks
+  whether the result is empty works as before. `ReadStore.chain()` returns `ChainRecord`s.
 
 ## [0.1.1] - 2026-12-15
 

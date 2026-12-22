@@ -190,7 +190,7 @@ class HashChainTest {
 
         List<PostedTransaction> tamperedChain = List.of(chain.get(0), tampered, chain.get(2));
 
-        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(tampered);
+        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(mismatchAt(2));
     }
 
     @Test
@@ -203,7 +203,7 @@ class HashChainTest {
 
         List<PostedTransaction> tamperedChain = List.of(chain.get(0), rehashed, chain.get(2));
 
-        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(chain.get(2));
+        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(mismatchAt(3));
     }
 
     @Test
@@ -213,7 +213,7 @@ class HashChainTest {
         Hash hash = HashChain.hashOf(notGenesis, HashChain.canonicalOfTransaction(sale, RECORDED_AT, VALUE_DATE));
         PostedTransaction first = new PostedTransaction(sale, RECORDED_AT, VALUE_DATE, notGenesis, hash);
 
-        assertThat(HashChain.firstBrokenLink(List.of(first))).contains(first);
+        assertThat(HashChain.firstBrokenLink(List.of(first))).contains(mismatchAt(1));
     }
 
     @Test
@@ -229,7 +229,7 @@ class HashChainTest {
                 original.previousHash(), original.hash());
         chain.set(0, tampered);
 
-        assertThat(HashChain.firstBrokenLink(chain)).contains(tampered);
+        assertThat(HashChain.firstBrokenLink(chain)).contains(mismatchAt(1));
     }
 
     @Test
@@ -240,7 +240,7 @@ class HashChainTest {
                 original.previousHash(), original.hash());
         chain.set(1, tampered);
 
-        assertThat(HashChain.firstBrokenLink(chain)).contains(tampered);
+        assertThat(HashChain.firstBrokenLink(chain)).contains(mismatchAt(2));
     }
 
     @Test
@@ -251,21 +251,24 @@ class HashChainTest {
                 original.recordedAt(), original.previousHash(), original.hash());
         chain.set(2, tampered);
 
-        assertThat(HashChain.firstBrokenLink(chain)).contains(tampered);
+        assertThat(HashChain.firstBrokenLink(chain)).contains(mismatchAt(3));
     }
 
     @Test
-    void findsRecordAfterOneThatWasRemoved() {
+    void findsPlaceWhereRecordWasRemoved() {
         List<ChainRecord> chain = new ArrayList<>(chainOfEveryKind());
-        ChainRecord afterRemoved = chain.get(3);
         chain.remove(2);
 
-        assertThat(HashChain.firstBrokenLink(chain)).contains(afterRemoved);
+        assertThat(HashChain.firstBrokenLink(chain)).contains(mismatchAt(3));
     }
 
     @Test
     void findsNoBrokenLinkInEmptyChain() {
         assertThat(HashChain.firstBrokenLink(List.of())).isEmpty();
+    }
+
+    private static BrokenRecord mismatchAt(long position) {
+        return new BrokenRecord(position, BrokenRecord.Reason.HASH_MISMATCH);
     }
 
     private static List<PostedTransaction> chainOf(Transaction... transactions) {

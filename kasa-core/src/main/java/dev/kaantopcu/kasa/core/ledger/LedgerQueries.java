@@ -70,8 +70,12 @@ final class LedgerQueries {
         return new TrialBalance(store.totalsBefore(asOf));
     }
 
-    Optional<ChainRecord> verifyChain() {
-        return HashChain.firstBrokenLink(store.chain());
+    Optional<BrokenRecord> verifyChain() {
+        try {
+            return HashChain.firstBrokenLink(store.chain());
+        } catch (UnreadableRecordException e) {
+            return Optional.of(new BrokenRecord(e.position(), BrokenRecord.Reason.UNREADABLE));
+        }
     }
 
     private AccountState openedStateOf(Account account) {

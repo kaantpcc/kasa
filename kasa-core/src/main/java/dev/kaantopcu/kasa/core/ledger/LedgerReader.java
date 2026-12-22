@@ -156,7 +156,7 @@ public interface LedgerReader {
      * for example directly in a database. It reads every record, so it takes time proportional to the size of the
      * ledger.
      *
-     * @return the first broken record, or empty if the chain is intact
+     * @return where the first broken record is and what is wrong with it, or empty if the chain is intact
      */
-    Optional<ChainRecord> verifyChain();
+    Optional<BrokenRecord> verifyChain();
 }

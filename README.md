@@ -358,7 +358,7 @@ Every posted transaction stores a SHA-256 hash of its content and of the previou
 any recorded transaction breaks every link after it:
 
 ```java
-ledger.verifyChain();   // Optional.empty() when intact, otherwise the key of the first broken transaction
+ledger.verifyChain();   // Optional.empty() when intact, otherwise where the first broken record is and why
 ledger.posted("order-123").map(PostedTransaction::hash);
 ```
 
