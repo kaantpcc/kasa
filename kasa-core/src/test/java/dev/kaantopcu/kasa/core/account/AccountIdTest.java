@@ -2,8 +2,12 @@ package dev.kaantopcu.kasa.core.account;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,6 +40,44 @@ class AccountIdTest {
         assertThatThrownBy(() -> new AccountId(" "))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Account id must not be blank");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("textThatCannotBeStored")
+    void rejectsTextThatCannotBeStored(String problem, String value, String place) {
+        assertThatThrownBy(() -> new AccountId(value))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Account id must not contain NUL or half of a surrogate pair, got " + place);
+    }
+
+    static Stream<Arguments> textThatCannotBeStored() {
+        return Stream.of(
+                Arguments.of("first half of an emoji at the end", "seller-\uD83C", "U+D83C at index 7"),
+                Arguments.of("second half of an emoji at the start", "\uDF89-seller", "U+DF89 at index 0"),
+                Arguments.of("half of an emoji after a whole one", "\uD83C\uDF89\uD83C!", "U+D83C at index 2"),
+                Arguments.of("NUL", "seller\0", "U+0000 at index 6"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"satıcı:ığüşöç", "seller:\uD83C\uDF89", "売り手:1"})
+    void acceptsTextInAnyLanguageAndWholeEmoji(String value) {
+        assertThat(new AccountId(value).value()).isEqualTo(value);
+    }
+
+    @Test
+    void acceptsIdWithMostCharacters() {
+        String longest = "a".repeat(255);
+
+        assertThat(new AccountId(longest).value()).isEqualTo(longest);
+    }
+
+    @Test
+    void rejectsIdWithTooManyCharacters() {
+        String tooLong = "a".repeat(256);
+
+        assertThatThrownBy(() -> new AccountId(tooLong))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Account id must have at most 255 characters, got 256");
     }
 
     @Test

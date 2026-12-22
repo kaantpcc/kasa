@@ -16,6 +16,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.time.Instant;
 import java.util.Currency;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static dev.kaantopcu.kasa.core.account.BalancePolicy.nonNegative;
@@ -894,6 +896,61 @@ abstract class LedgerContractTest {
     }
 
     @Test
+    void rejectsTransactionWithTooLongKey() {
+        Transaction transaction = sale("k".repeat(256));
+
+        assertThatThrownBy(() -> ledger.post(transaction))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Idempotency key must have at most 255 characters, got 256");
+
+        assertThat(ledger.balance(SELLER_WALLET)).isEqualTo(Money.zero(TRY));
+    }
+
+    @Test
+    void rejectsHoldWithTooLongKey() {
+        fundSeller("600.00");
+        Hold hold = new Hold(new IdempotencyKey("k".repeat(256)), SELLER, lira("300.00"));
+
+        assertThatThrownBy(() -> ledger.placeHold(hold))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Idempotency key must have at most 255 characters, got 256");
+
+        assertThat(ledger.activeHolds(SELLER)).isEmpty();
+    }
+
+    @Test
+    void settlesHoldAndReversesTransactionWithLongestKeys() {
+        String longestKey = differentCharacters(255);
+        Account longestId = account(longestKey, Side.CREDIT, unlimited());
+        ledger.open(longestId);
+        fundSeller("600.00");
+
+        ledger.placeHold(new Hold(new IdempotencyKey(longestKey), SELLER, lira("300.00")));
+        ledger.captureHold(longestKey, longestId, lira("200.00"));
+        String longestPayoutKey = longestKey.substring(1) + "p";
+        ledger.post(payout(longestPayoutKey, SELLER_WALLET, "100.00"));
+        ledger.reverse(longestPayoutKey);
+
+        assertThat(ledger.balance(longestId)).isEqualTo(lira("200.00"));
+        assertThat(ledger.balance(SELLER_WALLET)).isEqualTo(lira("400.00"));
+    }
+
+    @Test
+    void recordsTransactionWithEmojiOnceWhenRetried() {
+        Transaction gift = Transaction.builder("sipariş-\uD83C\uDF89")
+                .debit(CUSTOMER_PAYMENTS, lira("100.00"))
+                .credit(SELLER_WALLET, lira("100.00"))
+                .description("Doğum günü hediyesi \uD83C\uDF89")
+                .build();
+
+        ledger.post(gift);
+        ledger.post(gift);
+
+        assertThat(ledger.entries(SELLER_WALLET)).hasSize(1);
+        assertThat(ledger.posted(gift.idempotencyKey()).orElseThrow().transaction()).isEqualTo(gift);
+    }
+
+    @Test
     void releasesHoldAfterRejectingTransactionWithItsCaptureKey() {
         fundSeller("600.00");
         ledger.placeHold(new Hold(HOLD_KEY, SELLER, lira("300.00")));
@@ -1294,6 +1351,13 @@ abstract class LedgerContractTest {
                 .debit(CUSTOMER_PAYMENTS, lira("900.00"))
                 .credit(account("seler:42:wallet", Side.CREDIT, nonNegative()), lira("900.00"))
                 .build();
+    }
+
+    // Each character takes three bytes in UTF-8 and none repeats, so a database cannot shorten the text.
+    private static String differentCharacters(int length) {
+        return IntStream.range(0, length)
+                .mapToObj(index -> Character.toString(0x4E00 + index * 37))
+                .collect(Collectors.joining());
     }
 
     private static Account account(String id, Side normalBalance, BalancePolicy balancePolicy) {

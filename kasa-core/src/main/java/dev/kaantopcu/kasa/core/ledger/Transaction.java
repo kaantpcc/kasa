@@ -33,7 +33,8 @@ import java.util.Optional;
  * @param idempotencyKey the caller's unique key for the transaction
  * @param entries        the entries, at least one; balanced in every currency
  * @param valueDate      the date the money counts from; if empty, the ledger uses the recording date
- * @param description    a human-readable description; if present, not blank
+ * @param description    a human-readable description; if present, not blank and without NUL characters and halves of
+ *                       surrogate pairs
  * @param refundOf       the key of the transaction this one refunds; the ledger then limits it to what the
  *                       original moved
  */
@@ -51,7 +52,8 @@ public record Transaction(IdempotencyKey idempotencyKey,
      * @param valueDate      the date the money counts from, or empty for the recording date
      * @param description    a human-readable description, or empty
      * @param refundOf       the key of the transaction this one refunds, or empty
-     * @throws IllegalArgumentException       if there are no entries, the description is blank, or the
+     * @throws IllegalArgumentException       if there are no entries, the description is blank or contains a
+     *                                        NUL character or half of a surrogate pair, or the
      *                                        transaction refunds itself
      * @throws UnbalancedTransactionException if debits and credits differ in some currency
      */
@@ -64,7 +66,7 @@ public record Transaction(IdempotencyKey idempotencyKey,
         entries = List.copyOf(entries);
         requireEntries(entries);
         requireBalancedPerCurrency(entries);
-        description.ifPresent(Transaction::requireNonBlankDescription);
+        description.ifPresent(Transaction::requireValidDescription);
         refundOf.ifPresent(original -> requireNotRefundingItself(idempotencyKey, original));
     }
 
@@ -100,10 +102,11 @@ public record Transaction(IdempotencyKey idempotencyKey,
         }
     }
 
-    private static void requireNonBlankDescription(String description) {
+    private static void requireValidDescription(String description) {
         if (description.isBlank()) {
             throw new IllegalArgumentException("Transaction description must not be blank");
         }
+        StorableText.require("Transaction description", description);
     }
 
     private static void requireNotRefundingItself(IdempotencyKey key, IdempotencyKey original) {
@@ -143,7 +146,7 @@ public record Transaction(IdempotencyKey idempotencyKey,
      *
      * @param idempotencyKey the caller's unique key for the transaction, such as an order id
      * @return a new builder
-     * @throws IllegalArgumentException if {@code idempotencyKey} is blank
+     * @throws IllegalArgumentException if {@code idempotencyKey} is not a valid {@link IdempotencyKey}
      */
     public static Builder builder(String idempotencyKey) {
         return new Builder(new IdempotencyKey(idempotencyKey));
@@ -227,7 +230,7 @@ public record Transaction(IdempotencyKey idempotencyKey,
          *
          * @param originalKey the idempotency key of the transaction being refunded
          * @return this builder
-         * @throws IllegalArgumentException if {@code originalKey} is blank
+         * @throws IllegalArgumentException if {@code originalKey} is not a valid {@link IdempotencyKey}
          */
         public Builder refundOf(String originalKey) {
             this.refundOf = new IdempotencyKey(originalKey);
@@ -238,7 +241,8 @@ public record Transaction(IdempotencyKey idempotencyKey,
          * Builds the transaction.
          *
          * @return the transaction
-         * @throws IllegalArgumentException       if no entries were added, the description is blank, or the
+         * @throws IllegalArgumentException       if no entries were added, the description is blank or contains a
+         *                                        NUL character or half of a surrogate pair, or the
          *                                        transaction refunds itself
          * @throws UnbalancedTransactionException if debits and credits differ in some currency
          */

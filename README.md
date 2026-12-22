@@ -246,6 +246,10 @@ keys that **end** with one of these suffixes are reserved: `post` and `placeHold
 `IllegalArgumentException`. You can still read those transactions, for example with
 `ledger.posted("order-1:reversal")`.
 
+Keys and account ids have at most 255 characters. Keys, ids and descriptions can be in any language and contain
+emoji, but not a NUL character or half of an emoji, which is what remains when text is cut at a fixed length. Kasa
+rejects these with an `IllegalArgumentException` before anything is recorded, because a database cannot store them.
+
 ## Guide
 
 ### Account lifecycle

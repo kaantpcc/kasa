@@ -111,6 +111,15 @@ class TransactionBuilderTest {
     }
 
     @Test
+    void rejectsDescriptionCutInMiddleOfEmoji() {
+        Transaction.Builder builder = sale().description("Birthday gift \uD83C\uDF89".substring(0, 15));
+
+        assertThatThrownBy(() -> builder.build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Transaction description must not contain NUL or half of a surrogate pair, got U+D83C at index 14");
+    }
+
+    @Test
     void rejectsNullValueDate() {
         Transaction.Builder builder = sale();
 
