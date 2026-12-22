@@ -448,7 +448,16 @@ entries, so a million transactions need roughly 750 MB of heap. The numbers come
 
 ```bash
 mvn package -DskipTests
-java -jar kasa-benchmarks/target/benchmarks.jar
+java -jar kasa-benchmarks/target/benchmarks.jar -e PostgresBenchmark
+```
+
+The PostgreSQL benchmarks need a database they can fill with a million transactions. Start one that is thrown away
+afterwards:
+
+```bash
+docker run -d --rm --name kasa-benchmark -e POSTGRES_PASSWORD=kasa -p 25432:5432 postgres:18
+java -cp kasa-benchmarks/target/benchmarks.jar dev.kaantopcu.kasa.benchmarks.PostgresBenchmarkRunner
+docker stop kasa-benchmark
 ```
 
 The `kasa-benchmarks` module is not published.
