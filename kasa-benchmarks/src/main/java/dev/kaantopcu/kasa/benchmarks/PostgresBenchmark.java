@@ -15,8 +15,10 @@ import org.openjdk.jmh.annotations.Param;
 import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
+import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Warmup;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
@@ -35,6 +37,7 @@ public class PostgresBenchmark {
     @Param({"1000", "1000000"})
     public int transactions;
 
+    private Connection connection;
     private Ledger ledger;
     private Instant periodStart;
     private Instant periodEnd;
@@ -44,12 +47,17 @@ public class PostgresBenchmark {
 
     @Setup
     public void connect() throws SQLException {
-        ledger = new StoreLedger(new PostgresLedgerStore(OpenConnection.from(PostgresFixture.ledgerOf(transactions))),
-                Clock.systemUTC());
+        connection = PostgresFixture.ledgerOf(transactions).getConnection();
+        ledger = new StoreLedger(new PostgresLedgerStore(OpenConnection.from(connection)), Clock.systemUTC());
         periodStart = PostgresFixture.recordedAtOfSale(transactions, transactions - SALES_IN_STATEMENT_PERIOD + 1);
         periodEnd = PostgresFixture.recordedAtOfSale(transactions, transactions + 1);
         longAgo = PostgresFixture.recordedAtOfSale(transactions, transactions / 10);
         run = System.nanoTime();
+    }
+
+    @TearDown
+    public void disconnect() throws SQLException {
+        connection.close();
     }
 
     @Benchmark

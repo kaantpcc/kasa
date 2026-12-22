@@ -5,15 +5,13 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
-import java.sql.SQLException;
 
 final class OpenConnection {
 
     private OpenConnection() {
     }
 
-    static DataSource from(DataSource dataSource) throws SQLException {
-        Connection connection = dataSource.getConnection();
+    static DataSource from(Connection connection) {
         Connection keptOpen = proxy(Connection.class, (target, method, arguments) -> {
             if (method.getName().equals("close")) {
                 return null;
