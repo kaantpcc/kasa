@@ -238,8 +238,8 @@ ledger.post(sale);                 // a retry with the same key and content has 
 ```
 
 Posting a *different* transaction with a key that was already used throws `IdempotencyKeyConflictException`.
-A transaction can also carry a value date (`.valueDate(LocalDate)`); without one, the ledger uses the recording
-date.
+A transaction can also carry a value date (`.valueDate(LocalDate)`) between the years 1 and 9999; without one, the
+ledger uses the recording date.
 
 The ledger names the transactions it creates by adding `:reversal`, `:capture` or `:release` to your key, so
 keys that **end** with one of these suffixes are reserved: `post` and `placeHold` reject them with an

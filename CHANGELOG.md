@@ -33,6 +33,7 @@ a larger step and may change the API.
 - Account ids and the keys given to `post` and `placeHold` have at most 255 characters. Ids, keys and descriptions
   that contain a NUL character or half of a surrogate pair, such as an emoji cut in two, are rejected with an
   `IllegalArgumentException`. PostgreSQL cannot store them, so the ledger in memory rejects them too.
+- Value dates must be between the years 1 and 9999. PostgreSQL cannot keep every date outside them.
 - **Breaking:** `verifyChain()` returns a `BrokenRecord` instead of the idempotency key of a transaction: the position
   of the first broken record in the chain, which is not always a transaction, and the reason. Code that only checks
   whether the result is empty works as before. `ReadStore.chain()` returns `ChainRecord`s.

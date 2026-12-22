@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Currency;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -948,6 +949,22 @@ abstract class LedgerContractTest {
 
         assertThat(ledger.entries(SELLER_WALLET)).hasSize(1);
         assertThat(ledger.posted(gift.idempotencyKey()).orElseThrow().transaction()).isEqualTo(gift);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0001-01-01", "9999-12-31"})
+    void keepsValueDateAtEdgeOfAllowedYears(LocalDate valueDate) {
+        Transaction transaction = Transaction.builder("order-1")
+                .debit(CUSTOMER_PAYMENTS, lira("100.00"))
+                .credit(SELLER_WALLET, lira("100.00"))
+                .valueDate(valueDate)
+                .build();
+
+        ledger.post(transaction);
+        ledger.post(transaction);
+
+        assertThat(ledger.posted("order-1").orElseThrow().valueDate()).isEqualTo(valueDate);
+        assertThat(ledger.verifyChain()).isEmpty();
     }
 
     @Test
