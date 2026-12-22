@@ -1,3 +1,5 @@
+CREATE SCHEMA IF NOT EXISTS kasa;
+
 CREATE TABLE kasa.chain_records (
     position      bigint      PRIMARY KEY CHECK (position > 0),
     kind          text        NOT NULL CHECK (kind IN ('transaction', 'account-opened', 'account-status-changed',
