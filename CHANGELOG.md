@@ -22,11 +22,14 @@ a larger step and may change the API.
 - Recording times keep only microseconds, as PostgreSQL does, so a transaction read back from a database has the
   same hash.
 - The content hashed for each transaction now starts with its kind, so that account changes can join the hash
-  chain without being mistaken for transactions. The same transaction gets a different hash than in 0.1.
+  chain without being mistaken for transactions. It also has the value date the caller asked for, which can be none.
+  The same transaction gets a different hash than in 0.1.
 - The hash chain also holds changes to accounts: each opening with the whole definition, including the balance
   policy, each status change and each account becoming a held account. `verifyChain()` finds them changed, removed or
   reordered, as it does for transactions. Opening an account that is already open or setting the status it already
   has adds nothing to the chain.
+- `verifyChain()` also compares the balances and holds stored in PostgreSQL with the records in the chain, and finds
+  the ones changed or removed by hand.
 - **Breaking:** `verifyChain()` returns a `BrokenRecord` instead of the idempotency key of a transaction: the position
   of the first broken record in the chain, which is not always a transaction, and the reason. Code that only checks
   whether the result is empty works as before. `ReadStore.chain()` returns `ChainRecord`s.

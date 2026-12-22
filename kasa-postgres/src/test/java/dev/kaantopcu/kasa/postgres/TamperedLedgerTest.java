@@ -88,6 +88,9 @@ class TamperedLedgerTest {
                 Arguments.of("status change deleted",
                         "DELETE FROM kasa.account_status_changes",
                         new BrokenRecord(FREEZING, Reason.UNREADABLE)),
+                Arguments.of("requested value date invented",
+                        "UPDATE kasa.transactions SET requested_value_date = value_date WHERE position = 4",
+                        new BrokenRecord(SECOND_ORDER, Reason.HASH_MISMATCH)),
                 Arguments.of("latest balance changed", """
                         UPDATE kasa.entries SET balance_after = 9999
                         WHERE transaction_position = 5 AND account_id = 'seller:42:wallet'

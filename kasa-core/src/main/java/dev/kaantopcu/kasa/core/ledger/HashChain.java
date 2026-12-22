@@ -36,6 +36,7 @@ final class HashChain {
         append(canonical, transaction.idempotencyKey().value());
         append(canonical, recordedAt.toString());
         append(canonical, valueDate.toString());
+        append(canonical, transaction.valueDate().map(LocalDate::toString).orElse(ABSENT));
         append(canonical, transaction.description().orElse(ABSENT));
         append(canonical, transaction.refundOf().map(IdempotencyKey::value).orElse(ABSENT));
         for (Entry entry : transaction.entries()) {

@@ -41,7 +41,8 @@ class HashChainTest {
     void keepsContentFormatThatStoredHashesWereComputedFrom() {
         Transaction refund = linkedRefund("Damaged item", "order-1");
 
-        assertThat(canonicalOf(refund)).isEqualTo("11:transaction" + "8:refund-1" + "20:2026-11-16T09:00:00Z" + "10:2026-11-16"
+        assertThat(canonicalOf(refund)).isEqualTo("11:transaction" + "8:refund-1" + "20:2026-11-16T09:00:00Z"
+                + "10:2026-11-16" + "0:"
                 + "12:Damaged item" + "7:order-1"
                 + "16:seller:42:wallet" + "6:100.00" + "3:TRY" + "5:DEBIT"
                 + "17:customer-payments" + "6:100.00" + "3:TRY" + "6:CREDIT");
@@ -121,6 +122,7 @@ class HashChainTest {
                 Arguments.of("idempotency key", canonicalOf(sale("order-2", "900.00"))),
                 Arguments.of("recorded at", HashChain.canonicalOfTransaction(sale, RECORDED_AT.plusSeconds(1), VALUE_DATE)),
                 Arguments.of("value date", HashChain.canonicalOfTransaction(sale, RECORDED_AT, VALUE_DATE.plusDays(1))),
+                Arguments.of("requested value date", canonicalOf(saleBuilder().valueDate(VALUE_DATE).build())),
                 Arguments.of("description", canonicalOf(saleBuilder().description("Order 1").build())),
                 Arguments.of("refund link", canonicalOf(saleBuilder().refundOf("order-0").build())),
                 Arguments.of("account", canonicalOf(Transaction.builder("order-1")
