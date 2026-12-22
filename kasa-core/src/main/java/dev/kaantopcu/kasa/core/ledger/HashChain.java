@@ -36,6 +36,7 @@ final class HashChain {
         append(canonical, transaction.idempotencyKey().value());
         append(canonical, recordedAt.toString());
         append(canonical, valueDate.toString());
+        append(canonical, transaction.valueDate().map(LocalDate::toString).orElse(ABSENT));
         append(canonical, transaction.description().orElse(ABSENT));
         append(canonical, transaction.refundOf().map(IdempotencyKey::value).orElse(ABSENT));
         for (Entry entry : transaction.entries()) {
@@ -81,13 +82,15 @@ final class HashChain {
         return new Hash(HexFormat.of().formatHex(digest.digest()));
     }
 
-    static Optional<ChainRecord> firstBrokenLink(Iterable<? extends ChainRecord> chain) {
+    static Optional<BrokenRecord> firstBrokenLink(Iterable<? extends ChainRecord> chain) {
         Hash expectedPrevious = Hash.GENESIS;
+        long position = 1;
         for (ChainRecord chainRecord : chain) {
             if (!chainRecord.previousHash().equals(expectedPrevious) || !chainRecord.hash().equals(recomputedHashOf(chainRecord))) {
-                return Optional.of(chainRecord);
+                return Optional.of(new BrokenRecord(position, BrokenRecord.Reason.HASH_MISMATCH));
             }
             expectedPrevious = chainRecord.hash();
+            position++;
         }
         return Optional.empty();
     }

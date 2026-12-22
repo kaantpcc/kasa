@@ -67,6 +67,11 @@ final class InMemoryStore implements ReadStore, WriteStore {
     }
 
     @Override
+    public Optional<BrokenRecord> firstMismatchWithChain() {
+        return Optional.empty();
+    }
+
+    @Override
     public void open(AccountOpened opened) {
         accounts.open(opened.account());
         chainLog.add(opened);

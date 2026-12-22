@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 final class EntryRows {
 
@@ -54,6 +55,18 @@ final class EntryRows {
             GROUP BY a.position
             ORDER BY a.position
             """;
+    private static final String FIRST_WRONG_BALANCE = """
+            SELECT transaction_position
+            FROM (SELECT e.transaction_position, e.balance_after,
+                         coalesce(lag(e.balance_after) OVER (PARTITION BY e.account_id
+                                                             ORDER BY e.transaction_position, e.line), 0)
+                             + CASE WHEN e.side = a.normal_balance THEN e.amount ELSE -e.amount END AS expected_balance
+                  FROM kasa.entries e
+                  JOIN kasa.accounts a ON a.id = e.account_id) AS balances
+            WHERE balance_after <> expected_balance
+            ORDER BY transaction_position
+            LIMIT 1
+            """;
 
     private EntryRows() {
     }
@@ -81,6 +94,10 @@ final class EntryRows {
 
     static List<TrialBalanceLine> totalsBefore(Sql sql, Instant before) {
         return sql.queryForList(TOTALS, EntryRows::totalsOf, Sql.timeBound(before));
+    }
+
+    static Optional<Long> firstWrongBalance(Sql sql) {
+        return sql.queryForOne(FIRST_WRONG_BALANCE, row -> row.getLong("transaction_position"));
     }
 
     private static Entry entryOf(ResultSet row, Account account) throws SQLException {

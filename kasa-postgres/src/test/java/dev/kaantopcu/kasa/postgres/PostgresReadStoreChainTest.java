@@ -9,11 +9,15 @@ import dev.kaantopcu.kasa.core.ledger.AccountStatusChanged;
 import dev.kaantopcu.kasa.core.ledger.ChainRecord;
 import dev.kaantopcu.kasa.core.ledger.PostedTransaction;
 import dev.kaantopcu.kasa.core.ledger.Transaction;
+import dev.kaantopcu.kasa.core.ledger.UnreadableRecordException;
 import dev.kaantopcu.kasa.core.money.Money;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -73,6 +77,31 @@ class PostgresReadStoreChainTest extends WriteStoreTestCase {
         assertThatThrownBy(records::next)
                 .isInstanceOf(NoSuchElementException.class)
                 .hasMessage("The chain has no more records");
+    }
+
+    @Test
+    void readsRecordsBeforeUnreadableOneThenNamesItsPosition() throws SQLException {
+        List<ChainRecord> recorded = recordEveryKind();
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("DELETE FROM kasa.entries WHERE transaction_position = 5");
+        }
+        Iterator<ChainRecord> records = new PostgresReadStore(connection).chain().iterator();
+
+        assertThat(List.of(records.next(), records.next(), records.next(), records.next()))
+                .isEqualTo(recorded.subList(0, 4));
+        assertThatThrownBy(records::next)
+                .isInstanceOfSatisfying(UnreadableRecordException.class, e -> assertThat(e.position()).isEqualTo(5))
+                .hasMessage("Record 5 of the hash chain cannot be read")
+                .hasCauseInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void doesNotTakeLostConnectionForUnreadableRecord() throws SQLException {
+        Connection closed = TestDatabase.migrated().getConnection();
+        closed.close();
+        Iterator<ChainRecord> records = new PostgresReadStore(closed).chain().iterator();
+
+        assertThatThrownBy(records::next).isInstanceOf(PostgresStoreException.class);
     }
 
     private static List<ChainRecord> atMostOneMoreThan(List<ChainRecord> expected, Iterable<ChainRecord> chain) {

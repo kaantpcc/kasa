@@ -174,7 +174,7 @@ public sealed class StoreLedger implements Ledger permits InMemoryLedger {
     }
 
     @Override
-    public Optional<ChainRecord> verifyChain() {
+    public Optional<BrokenRecord> verifyChain() {
         return store.read(data -> new LedgerQueries(data).verifyChain());
     }
 

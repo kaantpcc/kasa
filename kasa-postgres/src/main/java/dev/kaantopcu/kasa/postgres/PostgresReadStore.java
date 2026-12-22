@@ -4,6 +4,7 @@ import dev.kaantopcu.kasa.core.account.Account;
 import dev.kaantopcu.kasa.core.account.AccountId;
 import dev.kaantopcu.kasa.core.account.HoldableAccount;
 import dev.kaantopcu.kasa.core.ledger.AccountState;
+import dev.kaantopcu.kasa.core.ledger.BrokenRecord;
 import dev.kaantopcu.kasa.core.ledger.ChainRecord;
 import dev.kaantopcu.kasa.core.ledger.Entry;
 import dev.kaantopcu.kasa.core.ledger.Hold;
@@ -16,8 +17,10 @@ import dev.kaantopcu.kasa.core.money.Money;
 
 import java.sql.Connection;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 final class PostgresReadStore implements ReadStore {
 
@@ -72,5 +75,16 @@ final class PostgresReadStore implements ReadStore {
     @Override
     public Iterable<ChainRecord> chain() {
         return new ChainPages(sql, CHAIN_PAGE_SIZE);
+    }
+
+    @Override
+    public Optional<BrokenRecord> firstMismatchWithChain() {
+        Optional<BrokenRecord> wrongBalance = EntryRows.firstWrongBalance(sql)
+                .map(position -> new BrokenRecord(position, BrokenRecord.Reason.WRONG_BALANCE));
+        Optional<BrokenRecord> wrongHold = HoldRows.firstWrongHold(sql)
+                .map(position -> new BrokenRecord(position, BrokenRecord.Reason.WRONG_HOLD));
+        return Stream.of(wrongBalance, wrongHold)
+                .flatMap(Optional::stream)
+                .min(Comparator.comparingLong(BrokenRecord::position));
     }
 }

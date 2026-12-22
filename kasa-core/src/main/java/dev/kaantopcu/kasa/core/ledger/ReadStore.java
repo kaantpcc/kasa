@@ -90,7 +90,20 @@ public interface ReadStore {
     /**
      * Returns every record of the hash chain, in the order they were recorded.
      *
+     * <p>If the data stored for a record no longer forms one, reading it from the iterator throws
+     * {@link UnreadableRecordException}, after every record before it was returned. A problem with the storage
+     * itself, such as a lost connection, must throw something else.
+     *
      * @return the records; the first one's previous hash is {@link Hash#GENESIS}
      */
     Iterable<ChainRecord> chain();
+
+    /**
+     * Compares the data a store keeps next to the chain, so that it can answer quickly, with the records in the
+     * chain: balances and holds. The ledger calls this only after it found the chain intact.
+     *
+     * @return the first record that the other data does not agree with, or empty if all of it agrees or if nothing
+     *         outside this program can change it
+     */
+    Optional<BrokenRecord> firstMismatchWithChain();
 }

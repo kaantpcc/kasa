@@ -41,7 +41,8 @@ class HashChainTest {
     void keepsContentFormatThatStoredHashesWereComputedFrom() {
         Transaction refund = linkedRefund("Damaged item", "order-1");
 
-        assertThat(canonicalOf(refund)).isEqualTo("11:transaction" + "8:refund-1" + "20:2026-11-16T09:00:00Z" + "10:2026-11-16"
+        assertThat(canonicalOf(refund)).isEqualTo("11:transaction" + "8:refund-1" + "20:2026-11-16T09:00:00Z"
+                + "10:2026-11-16" + "0:"
                 + "12:Damaged item" + "7:order-1"
                 + "16:seller:42:wallet" + "6:100.00" + "3:TRY" + "5:DEBIT"
                 + "17:customer-payments" + "6:100.00" + "3:TRY" + "6:CREDIT");
@@ -121,6 +122,7 @@ class HashChainTest {
                 Arguments.of("idempotency key", canonicalOf(sale("order-2", "900.00"))),
                 Arguments.of("recorded at", HashChain.canonicalOfTransaction(sale, RECORDED_AT.plusSeconds(1), VALUE_DATE)),
                 Arguments.of("value date", HashChain.canonicalOfTransaction(sale, RECORDED_AT, VALUE_DATE.plusDays(1))),
+                Arguments.of("requested value date", canonicalOf(saleBuilder().valueDate(VALUE_DATE).build())),
                 Arguments.of("description", canonicalOf(saleBuilder().description("Order 1").build())),
                 Arguments.of("refund link", canonicalOf(saleBuilder().refundOf("order-0").build())),
                 Arguments.of("account", canonicalOf(Transaction.builder("order-1")
@@ -190,7 +192,7 @@ class HashChainTest {
 
         List<PostedTransaction> tamperedChain = List.of(chain.get(0), tampered, chain.get(2));
 
-        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(tampered);
+        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(mismatchAt(2));
     }
 
     @Test
@@ -203,7 +205,7 @@ class HashChainTest {
 
         List<PostedTransaction> tamperedChain = List.of(chain.get(0), rehashed, chain.get(2));
 
-        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(chain.get(2));
+        assertThat(HashChain.firstBrokenLink(tamperedChain)).contains(mismatchAt(3));
     }
 
     @Test
@@ -213,7 +215,7 @@ class HashChainTest {
         Hash hash = HashChain.hashOf(notGenesis, HashChain.canonicalOfTransaction(sale, RECORDED_AT, VALUE_DATE));
         PostedTransaction first = new PostedTransaction(sale, RECORDED_AT, VALUE_DATE, notGenesis, hash);
 
-        assertThat(HashChain.firstBrokenLink(List.of(first))).contains(first);
+        assertThat(HashChain.firstBrokenLink(List.of(first))).contains(mismatchAt(1));
     }
 
     @Test
@@ -229,7 +231,7 @@ class HashChainTest {
                 original.previousHash(), original.hash());
         chain.set(0, tampered);
 
-        assertThat(HashChain.firstBrokenLink(chain)).contains(tampered);
+        assertThat(HashChain.firstBrokenLink(chain)).contains(mismatchAt(1));
     }
 
     @Test
@@ -240,7 +242,7 @@ class HashChainTest {
                 original.previousHash(), original.hash());
         chain.set(1, tampered);
 
-        assertThat(HashChain.firstBrokenLink(chain)).contains(tampered);
+        assertThat(HashChain.firstBrokenLink(chain)).contains(mismatchAt(2));
     }
 
     @Test
@@ -251,21 +253,24 @@ class HashChainTest {
                 original.recordedAt(), original.previousHash(), original.hash());
         chain.set(2, tampered);
 
-        assertThat(HashChain.firstBrokenLink(chain)).contains(tampered);
+        assertThat(HashChain.firstBrokenLink(chain)).contains(mismatchAt(3));
     }
 
     @Test
-    void findsRecordAfterOneThatWasRemoved() {
+    void findsPlaceWhereRecordWasRemoved() {
         List<ChainRecord> chain = new ArrayList<>(chainOfEveryKind());
-        ChainRecord afterRemoved = chain.get(3);
         chain.remove(2);
 
-        assertThat(HashChain.firstBrokenLink(chain)).contains(afterRemoved);
+        assertThat(HashChain.firstBrokenLink(chain)).contains(mismatchAt(3));
     }
 
     @Test
     void findsNoBrokenLinkInEmptyChain() {
         assertThat(HashChain.firstBrokenLink(List.of())).isEmpty();
+    }
+
+    private static BrokenRecord mismatchAt(long position) {
+        return new BrokenRecord(position, BrokenRecord.Reason.HASH_MISMATCH);
     }
 
     private static List<PostedTransaction> chainOf(Transaction... transactions) {

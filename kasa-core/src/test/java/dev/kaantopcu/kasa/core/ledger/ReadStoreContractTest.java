@@ -149,6 +149,15 @@ abstract class ReadStoreContractTest {
         reading(data -> assertThat(data.chain()).containsExactlyElementsOf(expected));
     }
 
+    @Test
+    void agreesWithChainAboutEverythingItSaved() {
+        append(moneyIn("order-1", "100.00").build(), NINE);
+        append(moneyOut("payout-1", "30.00").build(), TEN);
+        append(moneyIn("order-2", "50.00").build(), ELEVEN);
+
+        reading(data -> assertThat(data.firstMismatchWithChain()).isEmpty());
+    }
+
     private void reading(Consumer<ReadStore> assertions) {
         store.read(data -> {
             assertions.accept(data);

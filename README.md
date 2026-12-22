@@ -53,7 +53,8 @@ runtime dependencies.
 
 - **Double-entry transactions.** Every transaction balances in each currency; money is never created or lost.
 - **Append-only ledger.** Nothing is updated or deleted. Mistakes are corrected with reversals and refunds.
-- **Computed balances.** Balances come from the posted entries, never from a separately stored number.
+- **Balances you can recompute.** A balance changes only when an entry is recorded, and always equals the sum of the
+  account's entries.
 - **Idempotency.** Every transaction has a caller-chosen key. Retrying the same request records it only once.
 - **Safe money arithmetic.** `Money` is `BigDecimal` plus `Currency`, fixed to the currency's decimal places,
   with no silent rounding and no mixing of currencies.
@@ -64,7 +65,8 @@ runtime dependencies.
   transaction with its original value date.
 - **Account hierarchy.** Ids such as `seller:42:wallet` let you sum a whole branch.
 - **Queries.** Point-in-time balances, statements for half-open periods, and a trial balance.
-- **Audit hash chain.** Each transaction is chained with SHA-256; `verifyChain()` finds the first altered record.
+- **Audit hash chain.** Transactions and account changes are chained with SHA-256; `verifyChain()` finds the first
+  record altered outside the ledger, and stored balances and holds that do not match the records.
 - **Thread-safe and fast.** Posting, balance reads, active holds and branch balances do not slow down as the
   ledger grows.
 
@@ -354,13 +356,22 @@ trial.lines();                     // one TrialBalanceLine per account
 
 ### Audit hash chain
 
-Every posted transaction stores a SHA-256 hash of its content and of the previous transaction's hash. Changing
-any recorded transaction breaks every link after it:
+Every transaction and every change to an account is stored with a SHA-256 hash of its content and of the previous
+record's hash. Changing a record breaks its own hash, and removing or moving one breaks the link after it:
 
 ```java
-ledger.verifyChain();   // Optional.empty() when intact, otherwise the key of the first broken transaction
+ledger.verifyChain();   // Optional.empty() when intact, otherwise where the first broken record is and why
 ledger.posted("order-123").map(PostedTransaction::hash);
 ```
+
+PostgreSQL storage also keeps balances and holds next to the records, so that reading them stays fast.
+`verifyChain()` compares these with the records too, so a balance edited by hand is found even though the chain
+itself is intact. Reading a balance does not run this check. Run `verifyChain()` regularly, for example every night:
+it reads the whole ledger, but in PostgreSQL writes do not wait for it.
+
+The chain cannot protect itself from someone who can change the whole database. They can recompute every hash after an
+edit, or remove the newest records, and `verifyChain()` finds nothing wrong. To notice that, regularly save the hash of
+a recent transaction somewhere they cannot change, and later check that `posted` still returns the same hash.
 
 ### Depending on the smallest interface
 
@@ -483,8 +494,8 @@ Kasa `0.1` is honest about what it does not do yet:
   captures are not supported.
 - **Refunds of a hold capture are not linked.** `refundOf` cannot point at a capture, because the money being
   returned did not leave through the capture itself. Post such a refund without `refundOf`.
-- **Status changes are not in the audit chain.** The hash chain covers money movements, not freezing or
-  closing accounts.
+- **`verifyChain` alone does not stop the owner of the database.** It cannot see a chain that was recomputed as a whole,
+  or newest records that were removed; see [Audit hash chain](#audit-hash-chain).
 - **Queries follow recording time.** There is no balance by value date.
 - **No lookup by `AccountId`.** Reads take the `Account` definition.
 - **`verifyChain` and `trialBalance` read every transaction** and take time proportional to the ledger size.

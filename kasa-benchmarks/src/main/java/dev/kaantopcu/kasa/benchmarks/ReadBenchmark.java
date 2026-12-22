@@ -1,7 +1,7 @@
 package dev.kaantopcu.kasa.benchmarks;
 
 import dev.kaantopcu.kasa.core.account.Account;
-import dev.kaantopcu.kasa.core.ledger.ChainRecord;
+import dev.kaantopcu.kasa.core.ledger.BrokenRecord;
 import dev.kaantopcu.kasa.core.ledger.Entry;
 import dev.kaantopcu.kasa.core.ledger.Ledger;
 import dev.kaantopcu.kasa.core.money.Money;
@@ -61,7 +61,7 @@ public class ReadBenchmark {
     }
 
     @Benchmark
-    public Optional<ChainRecord> verifyChain() {
+    public Optional<BrokenRecord> verifyChain() {
         return ledger.verifyChain();
     }
 }
