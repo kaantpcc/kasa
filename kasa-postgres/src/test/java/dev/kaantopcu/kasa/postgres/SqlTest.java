@@ -38,4 +38,16 @@ class SqlTest {
                     .isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("42P01"));
         }
     }
+
+    @Test
+    void reportsRejectedBatchAsStoreFailure() throws SQLException {
+        try (Connection connection = TestDatabase.migrated().getConnection()) {
+            Sql sql = new Sql(connection);
+            List<Object[]> rows = List.of(new Object[] {"a"}, new Object[] {"b"});
+
+            assertThatThrownBy(() -> sql.updateAll("INSERT INTO kasa.missing (id) VALUES (?)", rows))
+                    .isInstanceOf(PostgresStoreException.class)
+                    .hasMessageStartingWith("A kasa table is missing");
+        }
+    }
 }

@@ -176,6 +176,25 @@ class PostgresWriteStoreTransactionsTest extends WriteStoreTestCase {
         assertThat(queriesForRefundChainOf("order-1")).isEqualTo(queriesForOneRefund);
     }
 
+    @Test
+    void recordsTransactionWithSameNumberOfStatementsHoweverManyEntries() {
+        openAccounts();
+        Transaction.Builder many = payment("order-2", "1.00");
+        for (int i = 0; i < 10; i++) {
+            many.debit(CASH, Money.of("1.00", TRY)).credit(WALLET, Money.of("1.00", TRY));
+        }
+
+        int statementsForTwoEntries = statementsToAppend(posted(payment("order-1", "1.00").build(), 3));
+
+        assertThat(statementsToAppend(posted(many.build(), 4))).isEqualTo(statementsForTwoEntries);
+    }
+
+    private int statementsToAppend(PostedTransaction posted) {
+        List<PreparedStatement> prepared = new ArrayList<>();
+        new PostgresWriteStore(StatementRecorder.recordingInto(prepared, connection)).append(posted);
+        return prepared.size();
+    }
+
     private int queriesForRefundChainOf(String original) {
         List<PreparedStatement> prepared = new ArrayList<>();
         new PostgresWriteStore(StatementRecorder.recordingInto(prepared, connection))
