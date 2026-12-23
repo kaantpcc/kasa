@@ -12,8 +12,8 @@ tamper-evident hash chain.
 [![Java 21+](https://img.shields.io/badge/Java-21%2B-blue)](#installation)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-> **Status:** `0.1.1` is the latest release ([changelog](CHANGELOG.md)). The ledger runs in memory; PostgreSQL
-> storage is planned for `0.2`. The API may still change before `1.0`.
+> **Status:** `0.2.0` is the latest release ([changelog](CHANGELOG.md)). It keeps the ledger in memory or in
+> PostgreSQL. The API may still change before `1.0`.
 
 ## Contents
 
@@ -67,12 +67,15 @@ runtime dependencies.
 - **Queries.** Point-in-time balances, statements for half-open periods, and a trial balance.
 - **Audit hash chain.** Transactions and account changes are chained with SHA-256; `verifyChain()` finds the first
   record altered outside the ledger, and stored balances and holds that do not match the records.
+- **PostgreSQL storage.** The optional `kasa-postgres` module keeps the ledger in your own database, where many
+  threads and applications can use it at once.
 - **Thread-safe and fast.** Posting, balance reads, active holds and branch balances do not slow down as the
   ledger grows.
 
 ## Installation
 
-Kasa needs **Java 21 or newer** and has no runtime dependencies.
+Kasa needs **Java 21 or newer**. `kasa-core` has no runtime dependencies. To keep the ledger in PostgreSQL, also add
+[`kasa-postgres`](#postgresql-storage).
 
 Maven:
 
@@ -80,14 +83,14 @@ Maven:
 <dependency>
     <groupId>dev.kaantopcu.kasa</groupId>
     <artifactId>kasa-core</artifactId>
-    <version>0.1.1</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
 Gradle:
 
 ```kotlin
-implementation("dev.kaantopcu.kasa:kasa-core:0.1.1")
+implementation("dev.kaantopcu.kasa:kasa-core:0.2.0")
 ```
 
 ## Quickstart
@@ -117,12 +120,11 @@ All types come from three packages: `dev.kaantopcu.kasa.core.money`, `dev.kaanto
 
 ## PostgreSQL storage
 
-> This module comes with `0.2.0` and is not on Maven Central yet.
-
 `InMemoryLedger` forgets everything when the process stops. `kasa-postgres` keeps the same ledger in your own
 PostgreSQL database, version 15 or later, in a schema named `kasa` next to the tables of your application.
 
-**1. Add the module.** You also need the PostgreSQL JDBC driver, `org.postgresql:postgresql`.
+**1. Add the module**, with the same version as `kasa-core`. You also need the PostgreSQL JDBC driver,
+`org.postgresql:postgresql`.
 
 ```xml
 <dependency>
@@ -172,6 +174,32 @@ Ledger ledger = new StoreLedger(new PostgresLedgerStore(dataSource), Clock.syste
 ```
 
 Everything else works as in the [quickstart](#quickstart).
+
+### Running it in production
+
+**Give reads their own connections.** Writes run one at a time, and a write that waits for its turn holds a
+connection. Reads never wait for writes, but they cannot start without a connection either, so many payments at once
+can use up a shared pool. Two pools avoid that:
+
+```java
+LedgerWriter writer = new StoreLedger(new PostgresLedgerStore(writePool), Clock.systemUTC());
+LedgerReader reader = new StoreLedger(new PostgresLedgerStore(readPool), Clock.systemUTC());
+```
+
+In a test with 1,000 payments sent at once and a write pool of 10 connections, the slowest balance read took 7 to 8
+seconds with a shared pool, and about 40 ms with a separate one.
+
+**Retry with the same key.** When the database fails, the ledger throws `PostgresStoreException`. If the connection is
+lost at the moment a write is saved, you cannot know whether it was recorded. Send it again with the same key: it is
+recorded at most once.
+
+**Do not expect one transaction for both.** The ledger commits its own database transaction, so a payment cannot be
+committed or rolled back together with the rows of your application. Save the key with your order before you post, and
+post again with it if you are not sure.
+
+**Limit how long a write may wait, if you need to.** By default it waits for its turn as long as it takes; PostgreSQL's
+`lock_timeout` sets a limit. An application that hangs in the middle of a write loses its turn after 10 seconds, or
+after your own `idle_in_transaction_session_timeout`.
 
 ## Core concepts
 
@@ -391,7 +419,8 @@ Methods that take an `IdempotencyKey` also accept a `String`, for example `ledge
 
 ## Errors
 
-Kasa checks every rule before it writes anything: **when an exception is thrown, nothing has been recorded.**
+Kasa checks every rule before it writes anything: **when a rule is broken, nothing has been recorded.** Only a failing
+database can leave a doubt, and [repeating the call with the same key](#running-it-in-production) settles it.
 No method accepts or returns `null`; a value that may be missing is an `Optional`.
 
 Rejections that depend on the state of the ledger extend the sealed `LedgerException`:
@@ -432,6 +461,9 @@ try {
 other but never during a write, so a reader never sees half of a transaction. Every object it returns is
 immutable.
 
+With PostgreSQL storage, several applications can use the same ledger too. Writes still run one at a time. Every read
+sees the ledger as it was at one moment and never waits for writes.
+
 The ledger stamps each transaction with the `Clock` you give it. Use `Clock.systemUTC()` in production and a
 fixed clock in tests:
 
@@ -443,6 +475,8 @@ If the clock moves backwards, the ledger reuses the last recorded time. A transa
 the recording date in the clock's time zone.
 
 ## Performance
+
+### In memory
 
 Measured with [JMH](https://github.com/openjdk/jmh) on a ledger of **100,000 recorded transactions**:
 
@@ -459,7 +493,28 @@ Measured with [JMH](https://github.com/openjdk/jmh) on a ledger of **100,000 rec
 
 Most of the cost of a post is the SHA-256 hash. Memory use is about 0.8 KB per recorded transaction with three
 entries, so a million transactions need roughly 750 MB of heap. The numbers come from a desktop machine
-(Windows 11, JDK 25) and should be read as orders of magnitude. To run the benchmarks yourself:
+(Windows 11, JDK 25) and should be read as orders of magnitude.
+
+### In PostgreSQL
+
+Time per call on ledgers of two sizes, one call at a time:
+
+| Operation | 1,000 transactions | 1,000,000 transactions |
+|---|---|---|
+| `post` with two entries | ~14 ms | ~17 ms |
+| `balance` | ~5 ms | ~5 ms |
+| `balanceAsOf` | ~5 ms | ~6 ms |
+| `balanceUnder` | ~4 ms | ~6 ms |
+| `statement` with 1,000 lines | ~12 ms | ~11 ms |
+
+A larger ledger is hardly slower; the differences are within the error of the measurement. Most of the time goes to the
+trips between the application and the database, which ran in Docker on the same Windows machine, so expect other
+numbers on your own servers.
+
+Because writes run one at a time, they add up: 1,000 payments sent at once were recorded at 65 to 85 per second, and
+the last one waited 12 to 15 seconds. Measure on your own servers if you expect many payments in the same second.
+
+### Running the benchmarks
 
 ```bash
 mvn package -DskipTests
@@ -479,21 +534,24 @@ The `kasa-benchmarks` module is not published.
 
 ## Quality
 
-- **Tests:** unit tests, contract tests that every `Ledger` implementation must pass, and property-based
+- **Tests:** unit tests, contract tests that the ledger must pass both in memory and on PostgreSQL, and property-based
   tests that run 200 seeded random scenarios of 50 operations each and check seven invariants after every
   step (the books balance, the hash chain is intact, policies hold, queries agree with each other, a rejection
   changes nothing, refunds stay within the original, held balances match active holds).
 - **Coverage:** JaCoCo; the build fails below 95% line or branch coverage.
-- **Mutation testing:** PIT; the build fails below a 95% mutation score (currently 99%).
+- **Mutation testing:** PIT on `kasa-core`; the build fails below a 95% mutation score (currently 99%).
 - **Static analysis:** SonarQube Cloud quality gate on `main` and on pull requests from this repository.
-- **CI:** the full build runs on Java 21 and Java 25.
+- **CI:** the full build runs on Java 21 and Java 25 with PostgreSQL 18; the PostgreSQL tests also run on version 15.
 - **Javadoc:** every public type and method is documented; a missing comment fails the build.
 
 ## Limitations
 
-Kasa `0.1` is honest about what it does not do yet:
+Kasa `0.2` is honest about what it does not do yet:
 
-- **In memory only.** Everything is lost when the process stops. PostgreSQL storage is planned for `0.2`.
+- **Writes run one at a time.** Every record holds the hash of the one before it, so two payments cannot be recorded at
+  the same moment. See [Performance](#performance) for what that means with PostgreSQL.
+- **It does not know who made a change.** The ledger records what happened and when. Keep the user in your own
+  application, next to the key.
 - **One capture per hold.** A hold is captured once (fully or partly, with the rest returned); multiple partial
   captures are not supported.
 - **Refunds of a hold capture are not linked.** `refundOf` cannot point at a capture, because the money being
@@ -506,8 +564,7 @@ Kasa `0.1` is honest about what it does not do yet:
 
 ## Roadmap
 
-- **0.2:** PostgreSQL storage that passes the same contract tests as `InMemoryLedger`, and a Spring Boot REST
-  service that runs with `docker compose up`.
+- **0.3:** a Spring Boot REST service that runs with `docker compose up`.
 - **Later:** payouts to banks with compensation (sagas), event publishing with an outbox, and end-of-day
   reconciliation.
 

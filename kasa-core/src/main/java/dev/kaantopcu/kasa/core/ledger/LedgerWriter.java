@@ -9,8 +9,9 @@ import java.util.Objects;
  * Records money movements: transactions, holds and reversals.
  *
  * <p>Every operation is idempotent. Repeating it with the same key and the same content has no effect, so
- * a retried request is safe. Each operation checks every rule before writing anything; if it throws,
- * nothing has been recorded.
+ * a retried request is safe. Each operation checks every rule before writing anything; if a rule is broken,
+ * nothing has been recorded. If the storage behind the ledger fails, the operation may or may not have been
+ * recorded; repeat it with the same key.
  */
 public interface LedgerWriter {
 
