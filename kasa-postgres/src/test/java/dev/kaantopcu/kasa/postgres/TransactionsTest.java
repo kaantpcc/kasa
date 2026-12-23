@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 
 import static dev.kaantopcu.kasa.postgres.SchemaFixture.count;
@@ -177,6 +179,44 @@ class TransactionsTest {
             writeProbeOnOtherConnection();
             assertThat(count(connection, COUNT_PROBES)).isEqualTo(1);
         });
+    }
+
+    @Test
+    void letsNextWriteInWhenOpenOneHangs() throws SQLException {
+        Transactions endedWhenIdle = new Transactions(
+                TestDatabase.migratedWithOptions("-c idle_in_transaction_session_timeout=100ms"));
+
+        assertThatThrownBy(() -> endedWhenIdle.inTransaction(connection -> {
+            execute(connection, WRITE_PROBE);
+            transactions.inTransaction(next -> execute(next, WRITE_PROBE));
+        })).isInstanceOf(PostgresStoreException.class);
+
+        assertThat(probes()).isEqualTo(1);
+    }
+
+    @Test
+    void limitsPausesOnlyDuringWrite() throws SQLException {
+        try (Connection connection = database.getConnection()) {
+            Transactions.commitOrRollBack(connection, open -> assertThat(pauseLimit(open)).isEqualTo("10s"));
+
+            assertThat(pauseLimit(connection)).isEqualTo("0");
+        }
+    }
+
+    @Test
+    void keepsPauseLimitChosenByUser() {
+        Transactions withOwnLimit = new Transactions(
+                TestDatabase.migratedWithOptions("-c idle_in_transaction_session_timeout=2min"));
+
+        withOwnLimit.inTransaction(connection -> assertThat(pauseLimit(connection)).isEqualTo("2min"));
+    }
+
+    private static String pauseLimit(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery("SHOW idle_in_transaction_session_timeout")) {
+            rows.next();
+            return rows.getString(1);
+        }
     }
 
     private void writeProbeOnOtherConnection() throws SQLException {
