@@ -5,7 +5,10 @@ Changes that matter to users of Kasa. The format follows [Keep a Changelog](http
 Before `1.0`, a new last number (`0.1.x`) is compatible with the version before it. A new middle number (`0.x.0`) marks
 a larger step and may change the API.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-23
+
+Kasa can now keep the ledger in PostgreSQL. Most code written for 0.1 works without changes; read **Changed** below
+before you update, because one change is breaking and some input is now rejected.
 
 ### Added
 
@@ -59,6 +62,6 @@ A compatible update: code written for 0.1.0 works without changes, and the same 
 The first release: an in-memory double-entry ledger with idempotency keys, reversals, refunds, holds, balance policies,
 account status, statements, trial balance and a SHA-256 audit chain.
 
-[Unreleased]: https://github.com/kaantpcc/kasa/compare/v0.1.1...HEAD
+[0.2.0]: https://github.com/kaantpcc/kasa/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/kaantpcc/kasa/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/kaantpcc/kasa/releases/tag/v0.1.0

@@ -13,7 +13,7 @@ body:
     attributes:
       label: Kasa version
       description: The release version, or the commit hash if you built from source.
-      placeholder: 0.1.1
+      placeholder: 0.2.0
     validations:
       required: true
 

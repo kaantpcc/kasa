@@ -6,7 +6,7 @@
     <parent>
         <groupId>dev.kaantopcu.kasa</groupId>
         <artifactId>kasa</artifactId>
-        <version>0.2.0-SNAPSHOT</version>
+        <version>0.2.0</version>
     </parent>
 
     <artifactId>kasa-core</artifactId>
@@ -56,4 +56,26 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <!-- Only the tests of kasa-postgres need this jar. Created after the files to
+                                     publish are collected, it stays out of the release. -->
+                                <id>default</id>
+                                <phase>deploy</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

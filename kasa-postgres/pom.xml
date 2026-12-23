@@ -6,18 +6,16 @@
     <parent>
         <groupId>dev.kaantopcu.kasa</groupId>
         <artifactId>kasa</artifactId>
-        <version>0.2.0-SNAPSHOT</version>
+        <version>0.2.0</version>
     </parent>
 
     <artifactId>kasa-postgres</artifactId>
 
     <name>Kasa PostgreSQL</name>
-    <description>Keeps a Kasa ledger in PostgreSQL. Not published yet.</description>
+    <description>Keeps a Kasa ledger in your own PostgreSQL database. Uses plain JDBC and adds no dependency
+        other than kasa-core.</description>
 
     <properties>
-        <skipPublishing>true</skipPublishing>
-        <gpg.skip>true</gpg.skip>
-        <maven.source.skip>true</maven.source.skip>
         <pitest.skip>true</pitest.skip>
     </properties>
 
@@ -59,4 +57,39 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>${maven-jar-plugin.version}</version>
+                <configuration>
+                    <archive>
+                        <manifestEntries>
+                            <Automatic-Module-Name>dev.kaantopcu.kasa.postgres</Automatic-Module-Name>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>${maven-javadoc-plugin.version}</version>
+                <configuration>
+                    <doclint>all</doclint>
+                    <failOnWarnings>true</failOnWarnings>
+                    <quiet>true</quiet>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>attach-javadocs</id>
+                        <goals>
+                            <goal>jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>
