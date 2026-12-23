@@ -8,7 +8,8 @@ tamper-evident hash chain.
 [![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=kaantpcc_kasa&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=kaantpcc_kasa)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=kaantpcc_kasa&metric=coverage)](https://sonarcloud.io/summary/new_code?id=kaantpcc_kasa)
 [![Maven Central](https://img.shields.io/maven-central/v/dev.kaantopcu.kasa/kasa-core)](https://central.sonatype.com/artifact/dev.kaantopcu.kasa/kasa-core)
-[![Javadoc](https://javadoc.io/badge2/dev.kaantopcu.kasa/kasa-core/javadoc.svg)](https://javadoc.io/doc/dev.kaantopcu.kasa/kasa-core)
+[![kasa-core Javadoc](https://img.shields.io/maven-central/v/dev.kaantopcu.kasa/kasa-core?label=kasa-core%20javadoc&color=brightgreen)](https://javadoc.io/doc/dev.kaantopcu.kasa/kasa-core)
+[![kasa-postgres Javadoc](https://img.shields.io/maven-central/v/dev.kaantopcu.kasa/kasa-postgres?label=kasa-postgres%20javadoc&color=brightgreen)](https://javadoc.io/doc/dev.kaantopcu.kasa/kasa-postgres)
 [![Java 21+](https://img.shields.io/badge/Java-21%2B-blue)](#installation)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
