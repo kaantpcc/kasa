@@ -10,8 +10,12 @@ final class Transactions {
 
     private static final String READ_ONLY_SNAPSHOT = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY";
     private static final long WRITE_LOCK_KEY = 0x6B6173615F6C6564L;
+    // An application that hangs in the middle of a write would keep its turn, and all other writes would wait forever.
+    private static final String LIMIT_PAUSES = "SELECT set_config('idle_in_transaction_session_timeout', '10s', true) "
+            + "WHERE current_setting('idle_in_transaction_session_timeout') = '0'; ";
     // REPEATABLE READ would fix what the write sees before it waits, and it would miss the writes it waited for.
     private static final String WAIT_FOR_TURN = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED; "
+            + LIMIT_PAUSES
             + "SELECT pg_advisory_xact_lock(" + WRITE_LOCK_KEY + ")";
 
     private final DataSource dataSource;

@@ -32,6 +32,10 @@ import java.util.function.Function;
  * PostgreSQL's {@code lock_timeout} setting limits it, and a write that waits longer throws
  * {@link PostgresStoreException} and changes nothing.
  *
+ * <p>If an application hangs or loses its network in the middle of a write, PostgreSQL ends that write after 10
+ * seconds without a command, so the others can go on. The interrupted write records nothing. To use another limit,
+ * set PostgreSQL's {@code idle_in_transaction_session_timeout} for the database user of the application.
+ *
  * <p>This class may change before version 1.0.
  */
 public final class PostgresLedgerStore implements LedgerStore {

@@ -13,6 +13,7 @@ import dev.kaantopcu.kasa.core.money.Money;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -78,10 +79,7 @@ final class TransactionRows {
         sql.update(INSERT_TRANSACTION, position, transaction.idempotencyKey().value(),
                 transaction.valueDate().orElse(null), posted.valueDate(), transaction.description().orElse(null),
                 transaction.refundOf().map(IdempotencyKey::value).orElse(null));
-        List<Entry> entries = transaction.entries();
-        for (int line = 1; line <= entries.size(); line++) {
-            insertEntry(sql, position, line, entries.get(line - 1));
-        }
+        sql.updateAll(INSERT_ENTRY, rowsOf(position, transaction.entries()));
     }
 
     static Optional<PostedTransaction> find(Sql sql, IdempotencyKey key) {
@@ -116,10 +114,18 @@ final class TransactionRows {
                 .toList();
     }
 
-    private static void insertEntry(Sql sql, long position, int line, Entry entry) {
+    private static List<Object[]> rowsOf(long position, List<Entry> entries) {
+        List<Object[]> rows = new ArrayList<>();
+        for (int line = 1; line <= entries.size(); line++) {
+            rows.add(rowOf(position, line, entries.get(line - 1)));
+        }
+        return rows;
+    }
+
+    private static Object[] rowOf(long position, int line, Entry entry) {
         String accountId = entry.account().id().value();
-        sql.update(INSERT_ENTRY, position, line, accountId, entry.side().name(), entry.amount().amount(),
-                accountId, entry.balanceChange().amount());
+        return new Object[] {position, line, accountId, entry.side().name(), entry.amount().amount(),
+                accountId, entry.balanceChange().amount()};
     }
 
     private static List<Entry> entriesAt(Sql sql, long position) {

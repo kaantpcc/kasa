@@ -35,6 +35,18 @@ final class Sql {
         }
     }
 
+    void updateAll(String statement, List<Object[]> rows) {
+        try (PreparedStatement prepared = connection.prepareStatement(statement)) {
+            for (Object[] values : rows) {
+                bind(prepared, values);
+                prepared.addBatch();
+            }
+            prepared.executeBatch();
+        } catch (SQLException e) {
+            throw rejected(e);
+        }
+    }
+
     <T> Optional<T> queryForOne(String query, RowReader<T> reader, Object... values) {
         return queryForList(query, reader, values).stream().findFirst();
     }
